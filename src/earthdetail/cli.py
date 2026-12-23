@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from earthdetail.geojson import load_geojson, validate_geojson
+from earthdetail.compare import compare_geojson
 from earthdetail.manifest import read_manifest, sha256_file, verify_source
 from earthdetail.osm import DEFAULT_ENDPOINT, discover_osm
 from earthdetail.report import render_report
@@ -22,6 +23,13 @@ def _parser() -> argparse.ArgumentParser:
     validate = sub.add_parser("validate", help="Validate basic GeoJSON structure")
     validate.add_argument("file", type=Path)
     validate.add_argument("--report", type=Path, help="Optional Markdown report destination")
+
+    compare = sub.add_parser("compare", help="Compare two WGS84 GeoJSON FeatureCollections")
+    compare.add_argument("left", type=Path)
+    compare.add_argument("right", type=Path)
+    compare.add_argument("--threshold", type=float, default=0.5,
+                         help="Minimum bounding-box overlap ratio for possible matches (default: 0.5)")
+    compare.add_argument("--report", type=Path, help="Optional JSON report destination")
 
     digest = sub.add_parser("hash", help="Calculate a source file SHA-256 checksum")
     digest.add_argument("file", type=Path)
@@ -87,6 +95,15 @@ def main() -> int:
                 args.report.parent.mkdir(parents=True, exist_ok=True)
                 args.report.write_text(report, encoding="utf-8")
             print(report)
+        elif args.command == "compare":
+            result = compare_geojson(
+                load_geojson(args.left), load_geojson(args.right), threshold=args.threshold
+            )
+            output = json.dumps(result.to_dict(), ensure_ascii=False, indent=2)
+            if args.report:
+                args.report.parent.mkdir(parents=True, exist_ok=True)
+                args.report.write_text(output + "\\n", encoding="utf-8")
+            print(output)
         elif args.command == "hash":
             print(sha256_file(args.file))
         elif args.command == "manifest" and args.manifest_command == "show":
