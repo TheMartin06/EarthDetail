@@ -107,7 +107,7 @@ def write_manifest(manifest: DatasetManifest, path: str | Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name(destination.name + ".tmp")
     temporary.write_text(
-        json.dumps(manifest.to_dict(), ensure_ascii=False, indent=2) + "\\n",
+        json.dumps(manifest.to_dict(), ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     temporary.replace(destination)
