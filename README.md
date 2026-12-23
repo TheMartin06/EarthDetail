@@ -2,7 +2,7 @@
 
 Independent, evidence-backed geospatial QA and enrichment toolkit for preparing reviewed data for BeamNG.Earth and other mapping workflows.
 
-**Current status:** 0.1.0 foundation with cumulative project zones, bounded read-only OSM discovery, local OSM snapshots with SHA-256 provenance manifests, and official PNOA WMS capabilities inspection. The desktop app can query a selected zone and optionally save its OSM response locally. These checks do not claim geographic completeness. No OSM edits, no BeamNG.Earth changes, no deployments, and no automatic downloads of national datasets.
+**Current status:** 0.1.0 development preview. The desktop app includes cumulative project zones, bounded read-only OSM discovery, local OSM snapshots with SHA-256 provenance manifests, official PNOA WMS capabilities inspection, GeoJSON QA, and a first read-only local vector map viewer for GeoJSON and saved OSM snapshots. The map has pan/zoom and basic layer visibility. It is not yet a full GIS editor, has no online basemap, and does not download PNOA imagery or LiDAR. No OSM edits, no BeamNG.Earth changes, and no automatic downloads of national datasets.
 
 ## Download and updates
 
@@ -53,4 +53,4 @@ The example dataset is synthetic and does not represent real buildings.
 - docs/: architecture, policy, pilot plan and acquisition design
 - tests/: automated tests
 
-See docs/ARCHITECTURE.md, docs/AUTOMATIC_ACQUISITION.md, docs/OSM_DISCOVERY.md, docs/PNOA_WMS_INSPECTION.md, docs/DATA_POLICY.md, docs/MANIFESTS.md, docs/AZABAL_PILOT.md and docs/UPDATES_AND_INSTALLER.md.
+## Desktop user guide\n\nSee [docs/USER_GUIDE.md](docs/USER_GUIDE.md) for installation, the local data folder, zones, OSM discovery and snapshots, PNOA inspection, map viewer controls, GeoJSON QA, updates and known limitations. The map viewer currently reads WGS84 GeoJSON and saved Overpass JSON only; it does not edit geometry or load imagery.\n\nSee docs/ARCHITECTURE.md, docs/AUTOMATIC_ACQUISITION.md, docs/OSM_DISCOVERY.md, docs/PNOA_WMS_INSPECTION.md, docs/DATA_POLICY.md, docs/MANIFESTS.md, docs/AZABAL_PILOT.md and docs/UPDATES_AND_INSTALLER.md.
