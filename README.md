@@ -44,10 +44,10 @@ The example dataset is synthetic and does not represent real buildings.
 
 ## Project layout
 
-- src/earthdetail/: core library, CLI, desktop shell and updater
+- src/earthdetail/: core library, CLI, desktop shell, updater and source catalogue
 - data/raw/: local source datasets (ignored by Git)
 - data/processed/: derived datasets (ignored by Git)
-- docs/: architecture, policy and pilot plan
+- docs/: architecture, policy, pilot plan and acquisition design
 - tests/: automated tests
 
-See docs/ARCHITECTURE.md, docs/DATA_POLICY.md, docs/MANIFESTS.md, docs/AZABAL_PILOT.md and docs/UPDATES_AND_INSTALLER.md.
+See docs/ARCHITECTURE.md, docs/AUTOMATIC_ACQUISITION.md, docs/DATA_POLICY.md, docs/MANIFESTS.md, docs/AZABAL_PILOT.md and docs/UPDATES_AND_INSTALLER.md.
