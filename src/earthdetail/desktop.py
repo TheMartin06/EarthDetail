@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from earthdetail.geojson import load_geojson, validate_geojson
+from earthdetail.mapview import MapTab
 from earthdetail.report import render_report
 from earthdetail.osm import OSMDiscovery, discover_osm
 from earthdetail.snapshot import save_osm_snapshot
@@ -102,6 +103,7 @@ def main() -> int:
             tabs.addTab(self._build_zones_tab(), "Project zones")
             tabs.addTab(self._build_sources_tab(), "Source catalogue")
             tabs.addTab(self._build_osm_tab(), "OSM discovery")
+            tabs.addTab(MapTab(), "Map viewer")
             self.setCentralWidget(tabs)
             if getattr(sys, "frozen", False):
                 QTimer.singleShot(1800, self.check_updates_automatically)
