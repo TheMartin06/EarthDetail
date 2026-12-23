@@ -1,5 +1,4 @@
 """Command-line interface for read-only geospatial QA and provenance tools."""
-
 from __future__ import annotations
 
 import argparse
@@ -9,6 +8,7 @@ from pathlib import Path
 from earthdetail.geojson import load_geojson, validate_geojson
 from earthdetail.manifest import read_manifest, sha256_file, verify_source
 from earthdetail.report import render_report
+from earthdetail.zones import ZoneRecord, ZoneRegistry
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -31,6 +31,21 @@ def _parser() -> argparse.ArgumentParser:
     verify = manifest_sub.add_parser("verify", help="Verify a source file against its manifest")
     verify.add_argument("manifest", type=Path)
     verify.add_argument("source", type=Path)
+
+    zones = sub.add_parser("zones", help="Manage the cumulative local project zone registry")
+    zones.add_argument("--registry", type=Path, required=True, help="Path to zones.json")
+    zone_sub = zones.add_subparsers(dest="zones_command", required=True)
+    zone_sub.add_parser("list", help="List all registered zones as JSON")
+    add = zone_sub.add_parser("add", help="Add or update one zone without deleting others")
+    add.add_argument("zone_id")
+    add.add_argument("name")
+    add.add_argument("west", type=float)
+    add.add_argument("south", type=float)
+    add.add_argument("east", type=float)
+    add.add_argument("north", type=float)
+    add.add_argument("--status", choices=("planned", "acquired", "analysed", "reviewed", "exported"),
+                     default="planned")
+    add.add_argument("--notes", default="")
     return parser
 
 
@@ -47,14 +62,29 @@ def main() -> int:
             print(report)
         elif args.command == "hash":
             print(sha256_file(args.file))
-        elif args.manifest_command == "show":
+        elif args.command == "manifest" and args.manifest_command == "show":
             print(json.dumps(read_manifest(args.manifest).to_dict(), ensure_ascii=False, indent=2))
-        elif args.manifest_command == "verify":
+        elif args.command == "manifest" and args.manifest_command == "verify":
             manifest = read_manifest(args.manifest)
             verify_source(manifest, args.source)
             print(f"Verified: {args.source}")
             print(f"Dataset: {manifest.dataset_id}")
             print(f"SHA-256: {manifest.sha256}")
+        elif args.command == "zones":
+            registry = ZoneRegistry(args.registry)
+            if args.zones_command == "list":
+                print(json.dumps(
+                    [{"zone_id": z.zone_id, "name": z.name, "bounds": list(z.bounds),
+                      "status": z.status, "notes": z.notes, "updated_at": z.updated_at}
+                     for z in registry.list()], ensure_ascii=False, indent=2))
+            elif args.zones_command == "add":
+                registry.upsert(ZoneRecord(
+                    args.zone_id, args.name,
+                    (args.west, args.south, args.east, args.north),
+                    args.status, args.notes,
+                ))
+                print(f"Saved zone: {args.zone_id}")
+                print(f"Registry: {args.registry}")
     except (OSError, ValueError) as exc:
         parser.exit(2, f"earthdetail: {exc}\n")
     return 0
