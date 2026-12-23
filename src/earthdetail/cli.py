@@ -28,7 +28,9 @@ def _parser() -> argparse.ArgumentParser:
     compare.add_argument("left", type=Path)
     compare.add_argument("right", type=Path)
     compare.add_argument("--threshold", type=float, default=0.5,
-                         help="Minimum bounding-box overlap ratio for possible matches (default: 0.5)")
+                         help="Minimum bounding-box overlap ratio for polygon candidates (default: 0.5)")
+    compare.add_argument("--max-distance-m", type=float, default=12.0,
+                         help="Maximum approximate envelope separation for line/point candidates (default: 12 m)")
     compare.add_argument("--report", type=Path, help="Optional JSON report destination")
 
     digest = sub.add_parser("hash", help="Calculate a source file SHA-256 checksum")
@@ -97,7 +99,8 @@ def main() -> int:
             print(report)
         elif args.command == "compare":
             result = compare_geojson(
-                load_geojson(args.left), load_geojson(args.right), threshold=args.threshold
+                load_geojson(args.left), load_geojson(args.right), threshold=args.threshold,
+                max_distance_m=args.max_distance_m
             )
             output = json.dumps(result.to_dict(), ensure_ascii=False, indent=2)
             if args.report:
