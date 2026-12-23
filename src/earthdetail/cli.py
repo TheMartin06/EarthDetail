@@ -102,7 +102,7 @@ def main() -> int:
             output = json.dumps(result.to_dict(), ensure_ascii=False, indent=2)
             if args.report:
                 args.report.parent.mkdir(parents=True, exist_ok=True)
-                args.report.write_text(output + "\\n", encoding="utf-8")
+                args.report.write_text(output + "\n", encoding="utf-8")
             print(output)
         elif args.command == "hash":
             print(sha256_file(args.file))
