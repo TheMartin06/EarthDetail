@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime, timezone
+import json
+import os
+import tempfile
 from pathlib import Path
 
 from earthdetail.manifest import DatasetManifest, sha256_file, write_manifest
