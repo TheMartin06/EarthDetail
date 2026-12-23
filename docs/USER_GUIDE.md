@@ -2,13 +2,13 @@
 
 ## 1. What this version does
 
-EarthDetail 0.1 is an early development preview for local geospatial inspection. It can:
+EarthDetail 0.2 is an early development preview for local geospatial inspection and human-reviewed candidate management. It can:
 - keep a cumulative list of project zones;
 - query a small saved zone against the public Overpass API in read-only mode;
 - save an OSM JSON snapshot and a provenance manifest when you explicitly approve it;
 - inspect the layer metadata advertised by two official IGN PNOA WMS services;
 - validate a local GeoJSON file and save a Markdown report;
-- display local GeoJSON or a previously saved OSM JSON snapshot in the Map viewer.
+- display local GeoJSON or a previously saved OSM JSON snapshot in the Map viewer;\n- import GeoJSON candidates into a persistent review queue, record accept/reject decisions, and export accepted features only.
 
 It does **not** yet download PNOA imagery or LiDAR, compare OSM with Catastro, edit geometries, write changes to OSM, or inject data into BeamNG.Earth. The map is a local vector preview, not a full GIS editor or a satellite basemap.
 
@@ -61,13 +61,28 @@ The viewer is intentionally read-only. It does not provide vertex editing, snapp
 
 Open **GeoJSON QA**, choose a local GeoJSON file and select **Validate selected file**. The source is not modified. Use **Save report…** to export the validation findings as Markdown. This validator checks basic GeoJSON structure; it is not a complete OGC conformance validator or a guarantee of geographic correctness.
 
-## 8. Updates and data safety
+## 8. Candidate review queue
+
+The review workflow is available through the command line in this milestone; it is not yet a graphical digitising tool. Use a GeoJSON FeatureCollection in WGS84 and keep the queue in your local project folder.
+
+```powershell
+earthdetail review --queue .\earthdetail-project\review-queue.json import candidates.geojson --zone azabal-core --source pnoa-manual-digitising
+earthdetail review --queue .\earthdetail-project\review-queue.json list
+earthdetail review --queue .\earthdetail-project\review-queue.json decide CANDIDATE_ID accepted --note "Checked against source"
+earthdetail review --queue .\earthdetail-project\review-queue.json export .\earthdetail-project\exports\accepted.geojson
+```
+
+Replace `CANDIDATE_ID` with the ID shown by the list command. Import creates proposed candidates only. Each candidate can receive one final decision (accepted or rejected), and the queue records the decision timestamp and optional note. Re-importing the same feature with the same zone and source label is deduplicated.
+
+The export contains accepted candidates only. It is a local GeoJSON file, not an OSM changeset; EarthDetail does not upload it or change BeamNG.Earth. Acceptance in EarthDetail does not replace licence checks, source validation or OSM community import review. See [REVIEW_WORKFLOW.md](REVIEW_WORKFLOW.md).
+
+## 9. Updates and data safety
 
 Use **Check for updates** to check for a stable GitHub Release. If a newer release is found, the app asks before downloading. The updater verifies the file size, SHA-256 digest and Windows executable header before staging it. Close and reopen EarthDetail to hand off to the staged version.
 
 Keep backups of the local project directory. Do not edit the raw snapshot files by hand. No automatic OSM upload is available. Any future OSM export must remain a separate human-reviewed workflow and comply with the applicable source licences and OSM community process.
 
-## 9. Known limitations
+## 10. Known limitations
 
 - Windows desktop is the primary packaged target.
 - Map data must be local; there is no online basemap in this release.
@@ -77,6 +92,6 @@ Keep backups of the local project directory. Do not edit the raw snapshot files 
 - Catastro, LiDAR, BTN and SIGPAC connectors are not implemented yet.
 - No direct editing or export to OSM / BeamNG.Earth is implemented.
 
-## 10. Reporting a problem
+## 11. Reporting a problem
 
 When reporting a problem, include the EarthDetail version, the tab and action involved, the full error text, and (if possible) a screenshot. Do not attach API keys, passwords or restricted source datasets.
