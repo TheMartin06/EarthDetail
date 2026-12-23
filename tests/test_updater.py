@@ -1,4 +1,10 @@
-from earthdetail.updater import _version_key
+import hashlib
+import io
+
+import pytest
+
+from earthdetail import updater
+from earthdetail.updater import UpdateError, _version_key, download_and_stage
 
 
 def test_version_key_accepts_semver_triplet():
@@ -10,3 +16,85 @@ def test_version_key_rejects_unexpected_versions():
     assert _version_key("latest") is None
     assert _version_key("1.2") is None
     assert _version_key("1.2.3-beta") is None
+
+
+class FakeResponse:
+    def __init__(self, payload: bytes):
+        self.payload = io.BytesIO(payload)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def read(self, size=-1):
+        return self.payload.read(size)
+
+
+def valid_release(payload: bytes) -> dict:
+    return {
+        "version": "0.2.0",
+        "url": "https://github.com/TheMartin06/EarthDetail/releases/download/v0.2.0/EarthDetail-Windows-x64.exe",
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "size": len(payload),
+    }
+
+
+def test_download_and_stage_verifies_and_atomically_stages_executable(
+    monkeypatch, tmp_path
+):
+    payload = b"MZ" + b"test executable bytes"
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(
+        updater.urllib.request, "urlopen", lambda *_args, **_kwargs: FakeResponse(payload)
+    )
+
+    result = download_and_stage(valid_release(payload))
+
+    assert result.read_bytes() == payload
+    assert result.parent == tmp_path / "EarthDetail" / "updates"
+    state = (tmp_path / "EarthDetail" / "update-state.json").read_text(
+        encoding="utf-8"
+    )
+    assert '"version": "0.2.0"' in state
+
+
+def test_download_and_stage_rejects_hash_mismatch(monkeypatch, tmp_path):
+    payload = b"MZ" + b"tampered executable"
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(
+        updater.urllib.request, "urlopen", lambda *_args, **_kwargs: FakeResponse(payload)
+    )
+    release = valid_release(payload)
+    release["sha256"] = "0" * 64
+
+    with pytest.raises(UpdateError, match="SHA-256"):
+        download_and_stage(release)
+
+    update_dir = tmp_path / "EarthDetail" / "updates"
+    assert not list(update_dir.glob("*.exe"))
+    assert not list(update_dir.glob("*.part"))
+
+
+def test_download_and_stage_rejects_non_executable(monkeypatch, tmp_path):
+    payload = b"not a windows executable"
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(
+        updater.urllib.request, "urlopen", lambda *_args, **_kwargs: FakeResponse(payload)
+    )
+
+    with pytest.raises(UpdateError, match="Windows"):
+        download_and_stage(valid_release(payload))
+
+    update_dir = tmp_path / "EarthDetail" / "updates"
+    assert not list(update_dir.glob("*.exe"))
+
+
+def test_download_and_stage_rejects_untrusted_release_url(tmp_path):
+    payload = b"MZ" + b"test"
+    release = valid_release(payload)
+    release["url"] = "https://example.com/EarthDetail-Windows-x64.exe"
+
+    with pytest.raises(UpdateError, match="metadatos"):
+        download_and_stage(release)
