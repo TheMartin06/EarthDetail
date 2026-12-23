@@ -25,7 +25,8 @@ python -m pip install --upgrade pip
 pip install -e ".[dev,desktop]"
 pytest
 earthdetail validate data/examples/azabal-buildings.geojson --report validation.md
-earthdetail compare source-a.geojson source-b.geojson --report comparison.json\nearthdetail hash data/examples/azabal-buildings.geojson
+earthdetail compare source-a.geojson source-b.geojson --report comparison.json
+earthdetail hash data/examples/azabal-buildings.geojson
 earthdetail zones --registry .\earthdetail-project\zones.json add azabal-core Azabal -6.32 40.28 -6.28 40.32
 earthdetail zones --registry .\earthdetail-project\zones.json list
 earthdetail osm inspect -6.32 40.28 -6.28 40.32
@@ -56,7 +57,8 @@ See [docs/REVIEW_WORKFLOW.md](docs/REVIEW_WORKFLOW.md) for the full review comma
 ## Documentation
 
 - [Desktop user guide](docs/USER_GUIDE.md)
-- [Candidate review workflow](docs/REVIEW_WORKFLOW.md)\n- [Cross-source comparison](docs/CROSS_SOURCE_COMPARISON.md)
+- [Candidate review workflow](docs/REVIEW_WORKFLOW.md)
+- [Cross-source comparison](docs/CROSS_SOURCE_COMPARISON.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Automatic acquisition design](docs/AUTOMATIC_ACQUISITION.md)
 - [OSM discovery](docs/OSM_DISCOVERY.md)
