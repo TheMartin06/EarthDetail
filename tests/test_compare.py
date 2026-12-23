@@ -44,9 +44,9 @@ def test_different_categories_are_not_fuzzy_matched():
 
 def test_nearby_lines_are_reported_as_candidates_with_distance():
     a = {"type": "Feature", "id": "a", "properties": {"highway": "road"},
-         "geometry": {"type": "LineString", "coordinates": [[0, 0], [1, 1]]}}
+         "geometry": {"type": "LineString", "coordinates": [[0, 0], [0, 1]]}}
     b = {"type": "Feature", "id": "b", "properties": {"highway": "road"},
-         "geometry": {"type": "LineString", "coordinates": [[0, 0.00005], [1, 1.00005]]}}
+         "geometry": {"type": "LineString", "coordinates": [[0.00005, 0], [0.00005, 1]]}}
     result = compare_geojson(collection(a), collection(b), max_distance_m=10)
     assert len(result.possible_matches) == 1
     assert result.possible_matches[0].envelope_distance_m is not None
