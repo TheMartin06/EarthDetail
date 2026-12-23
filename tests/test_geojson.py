@@ -43,3 +43,33 @@ def test_provenance_serializes_date_and_processing():
     result = item.to_dict()
     assert result["acquired_on"] == "2026-01-02"
     assert result["processing"] == ["clip", "reproject"]
+
+
+def test_rejects_polygon_ring_that_is_not_closed():
+    payload = {"type": "Feature", "properties": {}, "geometry": {
+        "type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1]]]
+    }}
+    findings = validate_geojson(payload)
+    assert findings[0].code == "geometry.invalid"
+    assert "closed" in findings[0].message
+
+
+def test_rejects_coordinates_outside_longitude_latitude_ranges():
+    payload = {"type": "Feature", "properties": {}, "geometry": {
+        "type": "Point", "coordinates": [200, 45]
+    }}
+    assert validate_geojson(payload)[0].code == "geometry.invalid"
+
+
+def test_rejects_line_with_one_position():
+    payload = {"type": "Feature", "properties": {}, "geometry": {
+        "type": "LineString", "coordinates": [[-6.3, 40.2]]
+    }}
+    assert validate_geojson(payload)[0].code == "geometry.invalid"
+
+
+def test_accepts_null_properties_as_allowed_by_geojson():
+    payload = {"type": "Feature", "properties": None, "geometry": {
+        "type": "Point", "coordinates": [-6.3, 40.2]
+    }}
+    assert validate_geojson(payload) == []
