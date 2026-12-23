@@ -33,7 +33,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev,desktop]" pyinstaller
-      - name: Run automated tests\n        run: pytest -q\n      - name: Build single-file Windows executable
+      - name: Run automated tests
+        run: pytest -q
+      - name: Build single-file Windows executable
         shell: pwsh
         run: |
           pyinstaller --noconfirm --clean --onefile --windowed --name EarthDetail-Windows-x64 --paths src --collect-all PySide6 --add-data "VERSION;." src/earthdetail/desktop.py
