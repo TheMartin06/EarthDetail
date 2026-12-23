@@ -175,8 +175,12 @@ def main() -> int:
             table = QTableWidget(len(SOURCE_CATALOGUE), 5)
             table.setHorizontalHeaderLabels(["Source", "Provider", "Coverage", "Data types", "Current capability"])
             for row, source in enumerate(SOURCE_CATALOGUE):
+                capability = {
+                    "osm": "Read-only Overpass discovery",
+                    "pnoa-orthophoto": "Official WMS capabilities inspection",
+                }.get(source.source_id, "Catalogue only — connector pending")
                 values = (source.name, source.provider, source.global_or_regional,
-                          ", ".join(source.data_types), "Catalogue only — connector pending")
+                          ", ".join(source.data_types), capability)
                 for col, value in enumerate(values):
                     table.setItem(row, col, QTableWidgetItem(value))
             table.resizeColumnsToContents()
