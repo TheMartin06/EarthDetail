@@ -1,0 +1,31 @@
+name: Windows desktop build
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install package and desktop builder
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[desktop]" pyinstaller
+      - name: Build Windows application
+        run: pyinstaller --noconfirm --clean --windowed --name EarthDetail --collect-all PySide6 src/earthdetail/desktop.py
+      - name: Package portable folder
+        run: Compress-Archive -Path dist/EarthDetail -DestinationPath EarthDetail-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EarthDetail-Windows-x64
+          path: EarthDetail-Windows-x64.zip
