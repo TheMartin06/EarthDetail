@@ -150,7 +150,7 @@ def main() -> int:
                 "attribution": "© OpenStreetMap contributors (ODbL)",
                 "read_only": True,
             }, ensure_ascii=False, indent=2))
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError, KeyError) as exc:
         parser.exit(2, f"earthdetail: {exc}\n")
     return 0
 
