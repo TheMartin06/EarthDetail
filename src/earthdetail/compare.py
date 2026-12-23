@@ -19,6 +19,7 @@ class ComparisonMatch:
     right_id: str
     match_type: str
     overlap_ratio: float
+    envelope_distance_m: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,14 +179,14 @@ def compare_geojson(
                  or b["bounds"][2] == b["bounds"][0] or b["bounds"][3] == b["bounds"][1])
                 and distance <= max_distance_m
             ):
-                possible_candidates.append((max(ratio, 0.0), i, j))
+                possible_candidates.append((max(ratio, 0.0), distance, i, j))
     possible = []
-    for ratio, i, j in sorted(possible_candidates, reverse=True):
+    for ratio, distance, i, j in sorted(possible_candidates, key=lambda item: (-item[0], item[1])):
         if i in used_left or j in used_right:
             continue
         used_left.add(i); used_right.add(j)
         possible.append(ComparisonMatch(
-            left_items[i]["id"], right_items[j]["id"], "bbox_overlap_candidate", round(ratio, 6)
+            left_items[i]["id"], right_items[j]["id"], "spatial_candidate", round(ratio, 6), round(distance, 2)
         ))
 
     return ComparisonResult(
