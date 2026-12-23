@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from earthdetail.geojson import load_geojson, validate_geojson
+from earthdetail.compare import compare_geojson
 from earthdetail.mapview import MapTab
 from earthdetail.report import render_report
 from earthdetail.review import ReviewQueue
@@ -107,6 +108,7 @@ def main() -> int:
             tabs.addTab(self._build_osm_tab(), "OSM discovery")
             tabs.addTab(MapTab(), "Map viewer")
             tabs.addTab(self._build_review_tab(), "Candidate review")
+            tabs.addTab(self._build_compare_tab(), "Source comparison")
             self.setCentralWidget(tabs)
             if getattr(sys, "frozen", False):
                 QTimer.singleShot(1800, self.check_updates_automatically)
@@ -155,6 +157,84 @@ def main() -> int:
             layout.addWidget(self.zone_message)
             self.refresh_zones()
             return page
+
+        def _build_compare_tab(self) -> QWidget:
+            page = QWidget()
+            layout = QVBoxLayout(page)
+            note = QLabel(
+                "Compare two local WGS84 GeoJSON FeatureCollections. Exact geometry matches, "
+                "possible spatial candidates and unmatched features are listed below. "
+                "This is a screening tool, not proof of completeness or equivalence."
+            )
+            note.setWordWrap(True)
+            layout.addWidget(note)
+            self.compare_left = ""
+            self.compare_right = ""
+            buttons = QHBoxLayout()
+            self.compare_left_button = QPushButton("Choose source A…")
+            self.compare_right_button = QPushButton("Choose source B…")
+            run = QPushButton("Compare sources")
+            self.compare_left_button.clicked.connect(lambda: self.choose_compare_file("left"))
+            self.compare_right_button.clicked.connect(lambda: self.choose_compare_file("right"))
+            run.clicked.connect(self.run_source_comparison)
+            buttons.addWidget(self.compare_left_button)
+            buttons.addWidget(self.compare_right_button)
+            buttons.addWidget(run)
+            layout.addLayout(buttons)
+            self.compare_output = QTextEdit()
+            self.compare_output.setReadOnly(True)
+            layout.addWidget(self.compare_output, 1)
+            return page
+
+        def choose_compare_file(self, side: str) -> None:
+            name, _ = QFileDialog.getOpenFileName(
+                self, "Choose GeoJSON source", "", "GeoJSON (*.geojson *.json)"
+            )
+            if not name:
+                return
+            if side == "left":
+                self.compare_left = name
+                self.compare_left_button.setText(f"Source A: {Path(name).name}")
+            else:
+                self.compare_right = name
+                self.compare_right_button.setText(f"Source B: {Path(name).name}")
+
+        def run_source_comparison(self) -> None:
+            if not self.compare_left or not self.compare_right:
+                QMessageBox.information(
+                    self, "Source comparison", "Choose both GeoJSON source files first."
+                )
+                return
+            try:
+                result = compare_geojson(
+                    load_geojson(Path(self.compare_left)),
+                    load_geojson(Path(self.compare_right)),
+                )
+                summary = {
+                    "source_a": self.compare_left,
+                    "source_b": self.compare_right,
+                    "features_a": result.left_count,
+                    "features_b": result.right_count,
+                    "exact_matches": [
+                        {"source_a": item.left_id, "source_b": item.right_id,
+                         "type": item.match_type, "overlap": item.overlap_ratio}
+                        for item in result.exact_matches
+                    ],
+                    "possible_matches": [
+                        {"source_a": item.left_id, "source_b": item.right_id,
+                         "type": item.match_type, "overlap": item.overlap_ratio,
+                         "envelope_distance_m": item.envelope_distance_m}
+                        for item in result.possible_matches
+                    ],
+                    "only_in_source_a": list(result.left_only),
+                    "only_in_source_b": list(result.right_only),
+                    "limitations": result.to_dict()["limitations"],
+                }
+                self.compare_output.setPlainText(
+                    json.dumps(summary, ensure_ascii=False, indent=2)
+                )
+            except (OSError, ValueError) as exc:
+                QMessageBox.warning(self, "Comparison failed", str(exc))
 
         def _build_review_tab(self) -> QWidget:
             page = QWidget()
