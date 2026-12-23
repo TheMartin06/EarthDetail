@@ -1,0 +1,114 @@
+"""Dataset manifest validation and persistence.
+
+Manifests describe provenance; they do not grant redistribution or OSM-import rights.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import asdict, dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+@dataclass(frozen=True)
+class DatasetManifest:
+    dataset_id: str
+    provider: str
+    product: str
+    source_url: str | None
+    licence: str
+    attribution: str | None
+    acquired_on: date
+    source_crs: str | None
+    coverage: str | None
+    sha256: str
+    processing: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        for field_name in ("dataset_id", "provider", "product", "licence"):
+            if not getattr(self, field_name).strip():
+                raise ValueError(f"{field_name} must not be empty")
+        if not _SHA256.fullmatch(self.sha256.lower()):
+            raise ValueError("sha256 must be a 64-character hexadecimal digest")
+        if self.acquired_on > date.today():
+            raise ValueError("acquired_on cannot be in the future")
+        if not isinstance(self.processing, tuple):
+            raise ValueError("processing must be a tuple of strings")
+        if any(not isinstance(step, str) or not step.strip() for step in self.processing):
+            raise ValueError("processing entries must be non-empty strings")
+
+    def to_dict(self) -> dict[str, Any]:
+        result = asdict(self)
+        result["acquired_on"] = self.acquired_on.isoformat()
+        result["processing"] = list(self.processing)
+        return result
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "DatasetManifest":
+        if not isinstance(data, dict):
+            raise ValueError("Manifest root must be a JSON object")
+        required = {"dataset_id", "provider", "product", "licence", "acquired_on", "sha256"}
+        missing = sorted(required - data.keys())
+        if missing:
+            raise ValueError("Manifest missing required fields: " + ", ".join(missing))
+        allowed = required | {
+            "source_url", "attribution", "source_crs", "coverage", "processing"
+        }
+        unknown = sorted(data.keys() - allowed)
+        if unknown:
+            raise ValueError("Manifest contains unknown fields: " + ", ".join(unknown))
+        try:
+            acquired = date.fromisoformat(data["acquired_on"])
+        except (TypeError, ValueError) as exc:
+            raise ValueError("acquired_on must use YYYY-MM-DD format") from exc
+        processing = data.get("processing", [])
+        if not isinstance(processing, list):
+            raise ValueError("processing must be a JSON array")
+        return cls(
+            dataset_id=data["dataset_id"],
+            provider=data["provider"],
+            product=data["product"],
+            source_url=data.get("source_url"),
+            licence=data["licence"],
+            attribution=data.get("attribution"),
+            acquired_on=acquired,
+            source_crs=data.get("source_crs"),
+            coverage=data.get("coverage"),
+            sha256=data["sha256"].lower() if isinstance(data["sha256"], str) else data["sha256"],
+            processing=tuple(processing),
+        )
+
+
+def sha256_file(path: str | Path, chunk_size: int = 1024 * 1024) -> str:
+    """Calculate a file digest without loading the complete dataset into memory."""
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be positive")
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(chunk_size), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def write_manifest(manifest: DatasetManifest, path: str | Path) -> None:
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".tmp")
+    temporary.write_text(
+        json.dumps(manifest.to_dict(), ensure_ascii=False, indent=2) + "\\n",
+        encoding="utf-8",
+    )
+    temporary.replace(destination)
+
+
+def read_manifest(path: str | Path) -> DatasetManifest:
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid manifest JSON: {exc}") from exc
+    return DatasetManifest.from_dict(data)
