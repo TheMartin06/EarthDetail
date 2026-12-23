@@ -8,6 +8,7 @@ from pathlib import Path
 from earthdetail.geojson import load_geojson, validate_geojson
 from earthdetail.mapview import MapTab
 from earthdetail.report import render_report
+from earthdetail.review import ReviewQueue
 from earthdetail.osm import OSMDiscovery, discover_osm
 from earthdetail.snapshot import save_osm_snapshot
 from earthdetail.wms import (
@@ -104,6 +105,7 @@ def main() -> int:
             tabs.addTab(self._build_sources_tab(), "Source catalogue")
             tabs.addTab(self._build_osm_tab(), "OSM discovery")
             tabs.addTab(MapTab(), "Map viewer")
+            tabs.addTab(self._build_review_tab(), "Candidate review")
             self.setCentralWidget(tabs)
             if getattr(sys, "frozen", False):
                 QTimer.singleShot(1800, self.check_updates_automatically)
@@ -152,6 +154,133 @@ def main() -> int:
             layout.addWidget(self.zone_message)
             self.refresh_zones()
             return page
+
+        def _build_review_tab(self) -> QWidget:
+            page = QWidget()
+            layout = QVBoxLayout(page)
+            note = QLabel(
+                "Import candidate GeoJSON, inspect the queue and record an explicit human decision. "
+                "Only accepted candidates can be exported; nothing is uploaded to OSM."
+            )
+            note.setWordWrap(True)
+            layout.addWidget(note)
+            self.review_queue = ReviewQueue(_project_data_dir() / "review-queue.json")
+            buttons = QHBoxLayout()
+            import_button = QPushButton("Import GeoJSON candidates…")
+            accept_button = QPushButton("Accept selected")
+            reject_button = QPushButton("Reject selected")
+            export_button = QPushButton("Export accepted…")
+            refresh_button = QPushButton("Refresh")
+            import_button.clicked.connect(self.import_review_candidates)
+            accept_button.clicked.connect(lambda: self.decide_review_candidate("accepted"))
+            reject_button.clicked.connect(lambda: self.decide_review_candidate("rejected"))
+            export_button.clicked.connect(self.export_review_candidates)
+            refresh_button.clicked.connect(self.refresh_review_queue)
+            for button in (import_button, accept_button, reject_button, export_button, refresh_button):
+                buttons.addWidget(button)
+            layout.addLayout(buttons)
+            self.review_table = QTableWidget(0, 5)
+            self.review_table.setHorizontalHeaderLabels(
+                ["Candidate ID", "Zone", "Source", "Status", "Properties"]
+            )
+            self.review_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+            self.review_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+            self.review_table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(self.review_table)
+            self.review_message = QLabel(f"Local review queue: {self.review_queue.path}")
+            self.review_message.setWordWrap(True)
+            layout.addWidget(self.review_message)
+            self.refresh_review_queue()
+            return page
+
+        def refresh_review_queue(self) -> None:
+            try:
+                records = self.review_queue.list()
+            except (OSError, ValueError) as exc:
+                QMessageBox.critical(self, "Review queue error", str(exc))
+                return
+            self.review_table.setRowCount(len(records))
+            for row, item in enumerate(records):
+                values = (
+                    item.candidate_id, item.zone_id, item.source, item.status,
+                    ", ".join(f"{key}={value}" for key, value in item.properties.items()),
+                )
+                for col, value in enumerate(values):
+                    self.review_table.setItem(row, col, QTableWidgetItem(str(value)))
+            counts = {status: sum(item.status == status for item in records)
+                      for status in ("proposed", "accepted", "rejected")}
+            self.review_message.setText(
+                f"Queue: {self.review_queue.path}\n"
+                f"Proposed: {counts['proposed']} · Accepted: {counts['accepted']} · "
+                f"Rejected: {counts['rejected']}"
+            )
+
+        def import_review_candidates(self) -> None:
+            name, _ = QFileDialog.getOpenFileName(
+                self, "Import candidate GeoJSON", "", "GeoJSON (*.geojson *.json)"
+            )
+            if not name:
+                return
+            zones = self.registry.list()
+            if not zones:
+                QMessageBox.information(self, "Candidate review", "Create a project zone first.")
+                return
+            zone_names = [f"{zone.name} ({zone.zone_id})" for zone in zones]
+            selected, ok = QInputDialog.getItem(
+                self, "Candidate zone", "Assign imported features to zone:", zone_names, 0, False
+            )
+            if not ok:
+                return
+            zone = zones[zone_names.index(selected)]
+            source, ok = QInputDialog.getText(
+                self, "Candidate source", "Short source label (e.g. pnoa-manual-digitising):"
+            )
+            if not ok or not source.strip():
+                return
+            try:
+                count = self.review_queue.import_geojson(
+                    load_geojson(Path(name)), zone.zone_id, source.strip()
+                )
+                self.refresh_review_queue()
+                QMessageBox.information(
+                    self, "Candidate import", f"Imported {count} new proposed candidate(s)."
+                )
+            except (OSError, ValueError) as exc:
+                QMessageBox.warning(self, "Candidate import failed", str(exc))
+
+        def decide_review_candidate(self, decision: str) -> None:
+            row = self.review_table.currentRow()
+            if row < 0 or self.review_table.item(row, 0) is None:
+                QMessageBox.information(self, "Candidate review", "Select a candidate first.")
+                return
+            candidate_id = self.review_table.item(row, 0).text()
+            note, ok = QInputDialog.getText(
+                self, f"{decision.title()} candidate", "Optional review note:"
+            )
+            if not ok:
+                return
+            try:
+                self.review_queue.decide(candidate_id, decision, note)
+                self.refresh_review_queue()
+            except (OSError, ValueError, KeyError) as exc:
+                QMessageBox.warning(self, "Review decision failed", str(exc))
+
+        def export_review_candidates(self) -> None:
+            name, _ = QFileDialog.getSaveFileName(
+                self, "Export accepted candidates", "accepted-candidates.geojson",
+                "GeoJSON (*.geojson)"
+            )
+            if not name:
+                return
+            try:
+                count = self.review_queue.export_accepted(name)
+                QMessageBox.information(
+                    self, "Candidate export",
+                    f"Exported {count} accepted candidate(s).\n"
+                    "This is a local GeoJSON file; nothing was uploaded to OSM."
+                )
+            except (OSError, ValueError) as exc:
+                QMessageBox.warning(self, "Candidate export failed", str(exc))
 
         def _build_sources_tab(self) -> QWidget:
             page = QWidget()
