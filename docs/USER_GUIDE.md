@@ -63,7 +63,7 @@ Open **GeoJSON QA**, choose a local GeoJSON file and select **Validate selected 
 
 ## 8. Candidate review queue
 
-The review workflow is available through the command line in this milestone; it is not yet a graphical digitising tool. Use a GeoJSON FeatureCollection in WGS84 and keep the queue in your local project folder.
+The Candidate review tab provides the graphical queue workflow. Import a GeoJSON FeatureCollection, assign it to a saved project zone, enter a source label, then select candidates and accept or reject them. The queue is stored locally in the project folder. This is a review interface, not yet a graphical digitising or vertex-editing tool. The same operations are also available through the CLI:
 
 ```powershell
 earthdetail review --queue .\earthdetail-project\review-queue.json import candidates.geojson --zone azabal-core --source pnoa-manual-digitising
