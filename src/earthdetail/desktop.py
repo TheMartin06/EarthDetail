@@ -68,7 +68,7 @@ def main() -> int:
         def run(self) -> None:
             try:
                 self.finished_discovery.emit(discover_osm(self.bounds), None)
-            except (RuntimeError, ValueError) as exc:
+            except (OSError, RuntimeError, ValueError) as exc:
                 self.finished_discovery.emit(None, str(exc))
 
     class WMSWorker(QThread):
