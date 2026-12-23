@@ -119,3 +119,14 @@ def read_manifest(path: str | Path) -> DatasetManifest:
     except json.JSONDecodeError as exc:
         raise ValueError(f"Invalid manifest JSON: {exc}") from exc
     return DatasetManifest.from_dict(data)
+
+
+def verify_source(manifest: DatasetManifest, path: str | Path) -> bool:
+    """Return True only when a source file matches its recorded SHA-256 digest."""
+    actual = sha256_file(path)
+    if actual != manifest.sha256.lower():
+        raise ValueError(
+            f"Source checksum mismatch for {manifest.dataset_id}: "
+            f"expected {manifest.sha256.lower()}, got {actual}"
+        )
+    return True
