@@ -74,3 +74,13 @@ def test_sha256_file_rejects_non_positive_chunk_size(tmp_path):
     path.write_bytes(b"data")
     with pytest.raises(ValueError, match="chunk_size"):
         sha256_file(path, chunk_size=0)
+
+
+def test_manifest_rejects_non_string_required_fields():
+    with pytest.raises(ValueError, match="provider"):
+        sample_manifest(provider=None)
+
+
+def test_manifest_rejects_non_string_optional_fields():
+    with pytest.raises(ValueError, match="source_crs"):
+        sample_manifest(source_crs=25829)
