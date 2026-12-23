@@ -1,4 +1,4 @@
-""""Optional PySide6 desktop interface for local GeoJSON validation and updates."""
+"""Optional PySide6 desktop interface for local GeoJSON validation and updates."""
 from __future__ import annotations
 
 import sys
