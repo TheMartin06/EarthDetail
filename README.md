@@ -2,7 +2,7 @@
 
 Independent, evidence-backed geospatial QA and enrichment toolkit for preparing reviewed data for BeamNG.Earth and other mapping workflows.
 
-**Current status:** 0.1.0 foundation and early Windows desktop prototype. Read-only: no OSM edits, no BeamNG.Earth changes, no deployments, and no external data downloads.
+**Current status:** 0.1.0 foundation with cumulative project zones, a source catalogue and bounded read-only OSM discovery. OSM snapshots can be saved locally with SHA-256 provenance manifests. No OSM edits, no BeamNG.Earth changes, no deployments, and no automatic downloads of national datasets.
 
 ## Download and updates
 
@@ -28,6 +28,9 @@ earthdetail validate data/examples/azabal-buildings.geojson --report validation.
 earthdetail hash data/examples/azabal-buildings.geojson
 earthdetail manifest show path/to/dataset.manifest.json
 earthdetail manifest verify path/to/dataset.manifest.json path/to/source-file
+earthdetail zones --registry .\\earthdetail-project\\zones.json add azabal-core Azabal -6.32 40.28 -6.28 40.32
+earthdetail zones --registry .\\earthdetail-project\\zones.json list
+earthdetail osm inspect -6.32 40.28 -6.28 40.32
 earthdetail-desktop
 ```
 
@@ -50,4 +53,4 @@ The example dataset is synthetic and does not represent real buildings.
 - docs/: architecture, policy, pilot plan and acquisition design
 - tests/: automated tests
 
-See docs/ARCHITECTURE.md, docs/AUTOMATIC_ACQUISITION.md, docs/DATA_POLICY.md, docs/MANIFESTS.md, docs/AZABAL_PILOT.md and docs/UPDATES_AND_INSTALLER.md.
+See docs/ARCHITECTURE.md, docs/AUTOMATIC_ACQUISITION.md, docs/OSM_DISCOVERY.md, docs/DATA_POLICY.md, docs/MANIFESTS.md, docs/AZABAL_PILOT.md and docs/UPDATES_AND_INSTALLER.md.
