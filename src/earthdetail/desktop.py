@@ -28,8 +28,8 @@ def main() -> int:
     try:
         from PySide6.QtCore import QThread, QTimer, Signal
         from PySide6.QtWidgets import (
-            QApplication, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog,
-            QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QTabWidget,
+            QApplication, QFileDialog, QHBoxLayout, QInputDialog,
+            QLabel, QMainWindow, QMessageBox, QPushButton, QTabWidget,
             QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
         )
     except ImportError:
