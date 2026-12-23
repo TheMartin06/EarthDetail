@@ -1,8 +1,15 @@
 # Candidate review workflow
 
-EarthDetail 0.2 introduces a local, auditable review queue for candidate GeoJSON features. It is deliberately separate from OSM and BeamNG.Earth.
+EarthDetail 0.2 introduces a local, auditable review queue for candidate GeoJSON features. Use the Candidate review tab in the desktop app or the CLI commands below. It is deliberately separate from OSM and BeamNG.Earth.
 
-## Workflow
+## Desktop workflow
+
+1. Open **Candidate review**.
+2. Select **Import GeoJSON candidates…**, choose a FeatureCollection, assign a saved project zone and enter a source label.
+3. Select a row and choose **Accept selected** or **Reject selected**. An optional note is recorded.
+4. Choose **Export accepted…** to create a local GeoJSON containing accepted candidates only.
+
+## CLI workflow
 
 1. Prepare a GeoJSON FeatureCollection in WGS84 (EPSG:4326).
 2. Import it with a stable zone ID and a short source label.
