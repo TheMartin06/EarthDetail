@@ -1,18 +1,25 @@
-"""Optional PySide6 desktop interface for local GeoJSON validation and updates."""
+"""Optional PySide6 desktop interface for local geospatial QA and project zones."""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 from earthdetail.geojson import load_geojson, validate_geojson
 from earthdetail.report import render_report
+from earthdetail.sources import SOURCE_CATALOGUE
 from earthdetail.updater import (
-    UpdateError,
-    check_latest_release,
-    current_version,
-    download_and_stage,
-    maybe_handoff,
+    UpdateError, check_latest_release, current_version, download_and_stage, maybe_handoff,
 )
+from earthdetail.zones import ZoneRecord, ZoneRegistry
+
+
+def _project_data_dir() -> Path:
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+    return base / "EarthDetail" / "project"
 
 
 def main() -> int:
@@ -21,15 +28,9 @@ def main() -> int:
     try:
         from PySide6.QtCore import QThread, QTimer, Signal
         from PySide6.QtWidgets import (
-            QApplication,
-            QFileDialog,
-            QLabel,
-            QMainWindow,
-            QMessageBox,
-            QPushButton,
-            QTextEdit,
-            QVBoxLayout,
-            QWidget,
+            QApplication, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog,
+            QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QTabWidget,
+            QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
         )
     except ImportError:
         print("Desktop UI requires the optional dependency: pip install -e '.[desktop]'")
@@ -37,7 +38,6 @@ def main() -> int:
 
     class UpdateCheckWorker(QThread):
         finished_check = Signal(object, object)
-
         def run(self) -> None:
             try:
                 self.finished_check.emit(check_latest_release(), None)
@@ -46,11 +46,9 @@ def main() -> int:
 
     class UpdateDownloadWorker(QThread):
         finished_download = Signal(object, object)
-
         def __init__(self, release: dict, parent=None) -> None:
             super().__init__(parent)
             self.release = release
-
         def run(self) -> None:
             try:
                 self.finished_download.emit(download_and_stage(self.release), None)
@@ -61,12 +59,26 @@ def main() -> int:
         def __init__(self) -> None:
             super().__init__()
             self.setWindowTitle(f"EarthDetail {current_version()}")
-            self.resize(820, 560)
+            self.resize(980, 680)
+            self.registry = ZoneRegistry(_project_data_dir() / "zones.json")
             self.selected_file: Path | None = None
+            self.report_text = ""
             self.available_release: dict | None = None
-            self.update_worker: UpdateCheckWorker | None = None
-            self.download_worker: UpdateDownloadWorker | None = None
-            self.status = QLabel("Choose a GeoJSON file to run a local, read-only validation.")
+            self.update_worker = None
+            self.download_worker = None
+
+            tabs = QTabWidget()
+            tabs.addTab(self._build_validation_tab(), "GeoJSON QA")
+            tabs.addTab(self._build_zones_tab(), "Project zones")
+            tabs.addTab(self._build_sources_tab(), "Source catalogue")
+            self.setCentralWidget(tabs)
+            if getattr(sys, "frozen", False):
+                QTimer.singleShot(1800, self.check_updates_automatically)
+
+        def _build_validation_tab(self) -> QWidget:
+            page = QWidget()
+            layout = QVBoxLayout(page)
+            self.status = QLabel("Choose a GeoJSON file for local, read-only validation.")
             self.output = QTextEdit()
             self.output.setReadOnly(True)
             choose = QPushButton("Choose GeoJSON…")
@@ -77,20 +89,96 @@ def main() -> int:
             run.clicked.connect(self.validate_file)
             save.clicked.connect(self.save_report)
             self.update_button.clicked.connect(self.check_updates_manually)
-            layout = QVBoxLayout()
             for widget in (self.status, choose, run, save, self.update_button, self.output):
                 layout.addWidget(widget)
-            root = QWidget()
-            root.setLayout(layout)
-            self.setCentralWidget(root)
-            self.report_text = ""
-            if getattr(sys, "frozen", False):
-                QTimer.singleShot(1800, self.check_updates_automatically)
+            return page
+
+        def _build_zones_tab(self) -> QWidget:
+            page = QWidget()
+            layout = QVBoxLayout(page)
+            intro = QLabel(
+                "Zones are cumulative project records. Adding or updating one never deletes "
+                "other zones. Bounds use WGS84: west, south, east, north."
+            )
+            intro.setWordWrap(True)
+            layout.addWidget(intro)
+            self.zone_table = QTableWidget(0, 5)
+            self.zone_table.setHorizontalHeaderLabels(["ID", "Name", "W / S / E / N", "Status", "Updated"])
+            self.zone_table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(self.zone_table)
+            buttons = QHBoxLayout()
+            add = QPushButton("Add / update zone…")
+            refresh = QPushButton("Refresh")
+            add.clicked.connect(self.add_zone)
+            refresh.clicked.connect(self.refresh_zones)
+            buttons.addWidget(add)
+            buttons.addWidget(refresh)
+            layout.addLayout(buttons)
+            self.zone_message = QLabel(f"Local registry: {self.registry.path}")
+            self.zone_message.setWordWrap(True)
+            layout.addWidget(self.zone_message)
+            self.refresh_zones()
+            return page
+
+        def _build_sources_tab(self) -> QWidget:
+            page = QWidget()
+            layout = QVBoxLayout(page)
+            note = QLabel(
+                "Catalogue only: these are source families, not live coverage checks. "
+                "No endpoint is contacted and no availability or licence is inferred here."
+            )
+            note.setWordWrap(True)
+            layout.addWidget(note)
+            table = QTableWidget(len(SOURCE_CATALOGUE), 5)
+            table.setHorizontalHeaderLabels(["Source", "Provider", "Coverage", "Data types", "Current capability"])
+            for row, source in enumerate(SOURCE_CATALOGUE):
+                values = (source.name, source.provider, source.global_or_regional,
+                          ", ".join(source.data_types), "Catalogue only — connector pending")
+                for col, value in enumerate(values):
+                    table.setItem(row, col, QTableWidgetItem(value))
+            table.resizeColumnsToContents()
+            table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(table)
+            return page
+
+        def refresh_zones(self) -> None:
+            try:
+                records = self.registry.list()
+            except ValueError as exc:
+                QMessageBox.critical(self, "Zone registry error", str(exc))
+                return
+            self.zone_table.setRowCount(len(records))
+            for row, zone in enumerate(records):
+                values = (zone.zone_id, zone.name,
+                          ", ".join(str(v) for v in zone.bounds), zone.status, zone.updated_at)
+                for col, value in enumerate(values):
+                    self.zone_table.setItem(row, col, QTableWidgetItem(value))
+
+        def add_zone(self) -> None:
+            zone_id, ok = QInputDialog.getText(self, "Zone ID", "Stable ID (e.g. azabal-core):")
+            if not ok or not zone_id.strip():
+                return
+            name, ok = QInputDialog.getText(self, "Zone name", "Human-readable name:")
+            if not ok or not name.strip():
+                return
+            raw, ok = QInputDialog.getText(
+                self, "WGS84 bounds", "Enter west,south,east,north (decimal degrees):",
+                text="-6.32,40.28,-6.28,40.32",
+            )
+            if not ok:
+                return
+            try:
+                bounds = tuple(float(part.strip()) for part in raw.split(","))
+                if len(bounds) != 4:
+                    raise ValueError("Enter exactly four comma-separated numbers.")
+                self.registry.upsert(ZoneRecord(zone_id.strip(), name.strip(), bounds))
+                self.refresh_zones()
+                self.zone_message.setText(f"Saved zone '{zone_id.strip()}'. Other zones were preserved.")
+            except (ValueError, OSError) as exc:
+                QMessageBox.warning(self, "Invalid zone", str(exc))
 
         def choose_file(self) -> None:
-            name, _ = QFileDialog.getOpenFileName(
-                self, "Select GeoJSON", "", "GeoJSON (*.geojson *.json)"
-            )
+            name, _ = QFileDialog.getOpenFileName(self, "Select GeoJSON", "", "GeoJSON (*.geojson *.json)")
             if name:
                 self.selected_file = Path(name)
                 self.status.setText(f"Selected: {self.selected_file}")
@@ -100,9 +188,8 @@ def main() -> int:
                 QMessageBox.information(self, "EarthDetail", "Choose a GeoJSON file first.")
                 return
             try:
-                payload = load_geojson(self.selected_file)
                 self.report_text = render_report(
-                    validate_geojson(payload), str(self.selected_file)
+                    validate_geojson(load_geojson(self.selected_file)), str(self.selected_file)
                 )
                 self.output.setPlainText(self.report_text)
                 self.status.setText("Validation complete. The source file was not modified.")
@@ -111,13 +198,9 @@ def main() -> int:
 
         def save_report(self) -> None:
             if not self.report_text:
-                QMessageBox.information(
-                    self, "EarthDetail", "Run validation before saving a report."
-                )
+                QMessageBox.information(self, "EarthDetail", "Run validation before saving a report.")
                 return
-            name, _ = QFileDialog.getSaveFileName(
-                self, "Save report", "earthdetail-report.md", "Markdown (*.md)"
-            )
+            name, _ = QFileDialog.getSaveFileName(self, "Save report", "earthdetail-report.md", "Markdown (*.md)")
             if name:
                 try:
                     Path(name).write_text(self.report_text, encoding="utf-8")
@@ -139,17 +222,14 @@ def main() -> int:
 
         def update_check_finished(self, release: object, error: object) -> None:
             if error:
-                self.status.setText(
-                    "Automatic update check unavailable; retry from Check for updates."
-                )
+                self.status.setText("Automatic update check unavailable; retry manually.")
                 return
             if release is None:
                 self.status.setText("EarthDetail is up to date.")
                 return
             self.available_release = release
             answer = QMessageBox.question(
-                self,
-                "EarthDetail update available",
+                self, "EarthDetail update available",
                 f"EarthDetail {release['version']} is available. Download and verify it now?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.Yes,
@@ -160,8 +240,7 @@ def main() -> int:
         def check_updates_manually(self) -> None:
             if not getattr(sys, "frozen", False):
                 QMessageBox.information(
-                    self,
-                    "EarthDetail updates",
+                    self, "EarthDetail updates",
                     "The in-app updater is available in the packaged Windows executable.",
                 )
                 return
@@ -172,14 +251,10 @@ def main() -> int:
             if self.available_release is None:
                 return
             self.update_button.setEnabled(False)
-            self.status.setText(
-                f"Downloading EarthDetail {self.available_release['version']}…"
-            )
+            self.status.setText(f"Downloading EarthDetail {self.available_release['version']}…")
             self.download_worker = UpdateDownloadWorker(self.available_release, self)
             self.download_worker.finished_download.connect(self.download_finished)
-            self.download_worker.finished.connect(
-                lambda: self.update_button.setEnabled(True)
-            )
+            self.download_worker.finished.connect(lambda: self.update_button.setEnabled(True))
             self.download_worker.start()
 
         def download_finished(self, path: object, error: object) -> None:
@@ -189,8 +264,7 @@ def main() -> int:
                 return
             self.status.setText("Update downloaded and verified.")
             QMessageBox.information(
-                self,
-                "Update ready",
+                self, "Update ready",
                 "The new version has been downloaded and its SHA-256 verified.\n\n"
                 "Close EarthDetail and open it again using your usual shortcut. "
                 "It will start the new version automatically.\n\n"
