@@ -1,6 +1,7 @@
 """Optional PySide6 desktop interface for local geospatial QA and project zones."""
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -185,6 +186,7 @@ def main() -> int:
             )
             self.review_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
             self.review_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+            self.review_table.cellDoubleClicked.connect(self.show_review_candidate_details)
             self.review_table.horizontalHeader().setStretchLastSection(True)
             layout.addWidget(self.review_table)
             self.review_message = QLabel(f"Local review queue: {self.review_queue.path}")
@@ -213,6 +215,37 @@ def main() -> int:
                 f"Queue: {self.review_queue.path}\n"
                 f"Proposed: {counts['proposed']} · Accepted: {counts['accepted']} · "
                 f"Rejected: {counts['rejected']}"
+            )
+
+        def show_review_candidate_details(self, row: int, _column: int) -> None:
+            item = self.review_table.item(row, 0)
+            if item is None:
+                return
+            try:
+                candidate = next(
+                    value for value in self.review_queue.list()
+                    if value.candidate_id == item.text()
+                )
+            except (OSError, ValueError, StopIteration) as exc:
+                QMessageBox.warning(self, "Candidate details", str(exc))
+                return
+            details = {
+                "candidate_id": candidate.candidate_id,
+                "zone_id": candidate.zone_id,
+                "source": candidate.source,
+                "status": candidate.status,
+                "properties": candidate.properties,
+                "geometry": candidate.geometry,
+                "created_at": candidate.created_at,
+                "updated_at": candidate.updated_at,
+                "review_history": [
+                    {"status": event.status, "at": event.at, "note": event.note}
+                    for event in candidate.history
+                ],
+            }
+            QMessageBox.information(
+                self, "Candidate details",
+                json.dumps(details, ensure_ascii=False, indent=2)
             )
 
         def import_review_candidates(self) -> None:
