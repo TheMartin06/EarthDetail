@@ -1,29 +1,34 @@
-# EarthDetail Core
+# EarthDetail
 
 Independent, evidence-backed geospatial QA and enrichment toolkit for preparing reviewed data for BeamNG.Earth and other mapping workflows.
 
-**Current status:** 0.1.0 foundation. Read-only: no OSM edits, no BeamNG.Earth changes, no deployments, and no external data downloads.
+**Current status:** 0.1.0 foundation and early Windows desktop prototype. Read-only: no OSM edits, no BeamNG.Earth changes, no deployments, and no external data downloads.
 
-## Quick start (Windows)
+## Download and updates
+
+The intended normal-user distribution is a single Windows executable named EarthDetail-Windows-x64.exe. Download it from the Assets section of the latest GitHub Release and double-click it; no Python installation or ZIP extraction should be needed.
+
+The desktop app includes a Check for updates action. It checks the latest stable GitHub Release, downloads the executable, verifies its size and SHA-256 against GitHub's published digest, and stages it safely. Close and reopen EarthDetail using the same shortcut to start the new version. See docs/UPDATES_AND_INSTALLER.md.
+
+Until the first stable Release exists, Windows test builds are available from the repository's Actions workflow artifacts. GitHub wraps workflow artifacts in ZIP files; normal Releases will contain the raw EXE directly.
+
+## Development quick start
 
 1. Install Python 3.11 or newer.
-2. Download or clone this repository.
+2. Clone or download this repository.
 3. Open PowerShell in the project folder and run:
 
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -e ".[dev]"
+pip install -e ".[dev,desktop]"
 pytest
 earthdetail validate data/examples/azabal-buildings.geojson --report validation.md
+earthdetail-desktop
 ```
 
 The example dataset is synthetic and does not represent real buildings.
-
-## Planned user experience
-
-The target is a Windows installer or portable `.exe`: download, launch, choose data, run analysis, inspect a map and export reviewed results. The executable will wrap a local desktop application and bundle the Python runtime; it should not require users to install Python. Packaging is planned after the core data pipeline and UI are stable.
 
 ## Principles
 
@@ -36,10 +41,10 @@ The target is a Windows installer or portable `.exe`: download, launch, choose d
 
 ## Project layout
 
-- `src/earthdetail/`: core library and CLI
-- `data/raw/`: local source datasets (ignored by Git)
-- `data/processed/`: derived datasets (ignored by Git)
-- `docs/`: architecture, policy and pilot plan
-- `tests/`: automated tests
+- src/earthdetail/: core library, CLI, desktop shell and updater
+- data/raw/: local source datasets (ignored by Git)
+- data/processed/: derived datasets (ignored by Git)
+- docs/: architecture, policy and pilot plan
+- tests/: automated tests
 
-See [Architecture](docs/ARCHITECTURE.md), [Data policy](docs/DATA_POLICY.md), and [Azabal pilot](docs/AZABAL_PILOT.md).
+See docs/ARCHITECTURE.md, docs/DATA_POLICY.md, docs/AZABAL_PILOT.md and docs/UPDATES_AND_INSTALLER.md.
