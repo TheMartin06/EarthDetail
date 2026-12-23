@@ -25,6 +25,9 @@ python -m pip install --upgrade pip
 pip install -e ".[dev,desktop]"
 pytest
 earthdetail validate data/examples/azabal-buildings.geojson --report validation.md
+earthdetail hash data/examples/azabal-buildings.geojson
+earthdetail manifest show path/to/dataset.manifest.json
+earthdetail manifest verify path/to/dataset.manifest.json path/to/source-file
 earthdetail-desktop
 ```
 
