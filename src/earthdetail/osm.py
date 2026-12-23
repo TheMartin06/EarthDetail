@@ -85,17 +85,29 @@ def discover_osm(
     if not isinstance(data, dict) or not isinstance(data.get("elements"), list):
         raise RuntimeError("Overpass response has no elements array.")
     elements = data["elements"]
-    tags = [item.get("tags", {}) for item in elements if isinstance(item, dict)]
-    count = lambda predicate: sum(1 for item in tags if predicate(item))
+    if any(not isinstance(item, dict) for item in elements):
+        raise RuntimeError("Overpass elements array contains an invalid entry.")
+    osm3s = data.get("osm3s")
+    timestamp = osm3s.get("timestamp_osm_base") if isinstance(osm3s, dict) else None
+    tags = [item.get("tags", {}) for item in elements]
+    if any(not isinstance(item, dict) for item in tags):
+        raise RuntimeError("Overpass returned invalid element tags.")
+
+    def count(predicate):
+        return sum(1 for item in tags if predicate(item))
+
     return OSMDiscovery(
         endpoint=endpoint,
-        osm_base_timestamp=data.get("osm3s", {}).get("timestamp_osm_base"),
+        osm_base_timestamp=timestamp,
         element_count=len(elements),
         node_count=sum(1 for item in elements if item.get("type") == "node"),
         way_count=sum(1 for item in elements if item.get("type") == "way"),
         relation_count=sum(1 for item in elements if item.get("type") == "relation"),
         buildings=count(lambda t: "building" in t and t["building"] not in ("no", "false")),
-        roads=count(lambda t: "highway" in t and t["highway"] not in ("footway", "path", "track", "cycleway", "steps")),
+        roads=count(
+            lambda t: "highway" in t
+            and t["highway"] not in ("footway", "path", "track", "cycleway", "steps")
+        ),
         paths=count(lambda t: t.get("highway") in ("footway", "path", "track", "cycleway", "steps")),
         water_features=count(lambda t: "waterway" in t or t.get("natural") == "water"),
         raw=data,
