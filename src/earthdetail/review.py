@@ -164,6 +164,7 @@ class ReviewQueue:
                      "candidate_id": item.candidate_id, "zone_id": item.zone_id,
                      "source": item.source, "review_status": item.status,
                      "reviewed_at": item.updated_at,
+                     "review_history": [asdict(event) for event in item.history],
                  }}, "geometry": item.geometry}
                 for item in accepted
             ],
