@@ -1,6 +1,22 @@
 # Changelog
 
-All notable project changes are recorded here. This project is in early development; version 0.1.0 is a development preview, not a feature-complete release.
+All notable project changes are recorded here. EarthDetail is in early development; releases are development previews, not feature-complete GIS software.
+
+## [0.2.0] - 2026-12-23
+
+### Added
+- Persistent local candidate review queue for GeoJSON FeatureCollections.
+- Deterministic candidate IDs and duplicate-safe re-imports per zone and source label.
+- Explicit accept/reject decisions with timestamped review history and optional reviewer notes.
+- Local GeoJSON export containing accepted candidates only, with EarthDetail review metadata.
+- CLI commands for importing, listing, deciding and exporting candidates.
+- Automated tests for persistence, deduplication, decisions and export filtering.
+- Documentation for the review workflow and its safety boundaries.
+
+### Safety
+- Candidate import never implies acceptance.
+- Rejected and undecided features are excluded from accepted exports.
+- No OSM upload, BeamNG.Earth modification or external write is performed.
 
 ## [0.1.0] - 2026-12-23
 
@@ -23,4 +39,5 @@ All notable project changes are recorded here. This project is in early developm
 - Geometry editing, snapping, digitising or map-based change review.
 - OSM upload or direct BeamNG.Earth integration.
 
+[0.2.0]: https://github.com/TheMartin06/EarthDetail/releases/tag/v0.2.0
 [0.1.0]: https://github.com/TheMartin06/EarthDetail/releases/tag/v0.1.0
