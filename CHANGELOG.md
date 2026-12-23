@@ -5,7 +5,7 @@ All notable project changes are recorded here. EarthDetail is in early developme
 ## [0.2.0] - 2026-12-23
 
 ### Added
-- Conservative comparison of two WGS84 GeoJSON FeatureCollections: exact geometry matches, possible same-category bounding-box correspondences and unmatched features.
+- Conservative comparison of two WGS84 GeoJSON FeatureCollections: exact geometry matches, possible same-category polygon envelope overlaps, approximate line/point envelope proximity and unmatched features. Candidate distances are included for manual review.
 - CLI `earthdetail compare` with configurable overlap threshold and JSON report output.
 - Documentation describing comparison limits and human-review requirements.
 - Persistent local candidate review queue for GeoJSON FeatureCollections.
