@@ -42,6 +42,17 @@ def test_different_categories_are_not_fuzzy_matched():
     assert result.right_only == ("b",)
 
 
+def test_nearby_lines_are_reported_as_candidates_with_distance():
+    a = {"type": "Feature", "id": "a", "properties": {"highway": "road"},
+         "geometry": {"type": "LineString", "coordinates": [[0, 0], [1, 1]]}}
+    b = {"type": "Feature", "id": "b", "properties": {"highway": "road"},
+         "geometry": {"type": "LineString", "coordinates": [[0, 0.00005], [1, 1.00005]]}}
+    result = compare_geojson(collection(a), collection(b), max_distance_m=10)
+    assert len(result.possible_matches) == 1
+    assert result.possible_matches[0].envelope_distance_m is not None
+    assert result.possible_matches[0].envelope_distance_m < 10
+
+
 def test_reports_unmatched_features_and_empty_collection():
     a = feature("a", [[0, 0], [1, 0], [1, 1], [0, 0]])
     result = compare_geojson(collection(a), collection())
@@ -52,6 +63,8 @@ def test_reports_unmatched_features_and_empty_collection():
 def test_rejects_invalid_threshold_and_invalid_geojson():
     with pytest.raises(ValueError, match="threshold"):
         compare_geojson(collection(), collection(), 0)
+    with pytest.raises(ValueError, match="max_distance_m"):
+        compare_geojson(collection(), collection(), max_distance_m=1001)
     with pytest.raises(ValueError, match="failed validation"):
         compare_geojson(collection(feature("a", [[200, 0], [201, 0], [201, 1], [200, 0]])), collection())
 
