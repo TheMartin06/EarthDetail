@@ -2,7 +2,7 @@
 
 Independent, evidence-backed geospatial QA and enrichment toolkit for preparing reviewed data for BeamNG.Earth and other mapping workflows.
 
-**Current development version:** 0.2.0. EarthDetail now includes cumulative project zones, bounded read-only OpenStreetMap discovery, local OSM snapshots with SHA-256 provenance manifests, official PNOA WMS capabilities inspection, GeoJSON QA, a local vector map viewer, and a persistent human-review queue for candidate GeoJSON features.
+**Current development version:** 0.2.0. EarthDetail now includes cumulative project zones, bounded read-only OpenStreetMap discovery, local OSM snapshots with SHA-256 provenance manifests, official PNOA WMS capabilities inspection, GeoJSON QA, a local vector map viewer, and a persistent human-review queue for candidate GeoJSON features. The CLI also offers a first conservative comparison of two WGS84 GeoJSON datasets, separating exact geometry matches, possible bounding-box correspondences and unmatched features.
 
 The review queue supports deduplicated imports, explicit accept/reject decisions with an audit history, and local export of accepted candidates only. It does not upload to OSM or modify BeamNG.Earth. Geometry editing, PNOA imagery/LiDAR downloads and national dataset connectors remain future work.
 
@@ -25,7 +25,7 @@ python -m pip install --upgrade pip
 pip install -e ".[dev,desktop]"
 pytest
 earthdetail validate data/examples/azabal-buildings.geojson --report validation.md
-earthdetail hash data/examples/azabal-buildings.geojson
+earthdetail compare source-a.geojson source-b.geojson --report comparison.json\nearthdetail hash data/examples/azabal-buildings.geojson
 earthdetail zones --registry .\earthdetail-project\zones.json add azabal-core Azabal -6.32 40.28 -6.28 40.32
 earthdetail zones --registry .\earthdetail-project\zones.json list
 earthdetail osm inspect -6.32 40.28 -6.28 40.32
@@ -56,7 +56,7 @@ See [docs/REVIEW_WORKFLOW.md](docs/REVIEW_WORKFLOW.md) for the full review comma
 ## Documentation
 
 - [Desktop user guide](docs/USER_GUIDE.md)
-- [Candidate review workflow](docs/REVIEW_WORKFLOW.md)
+- [Candidate review workflow](docs/REVIEW_WORKFLOW.md)\n- [Cross-source comparison](docs/CROSS_SOURCE_COMPARISON.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Automatic acquisition design](docs/AUTOMATIC_ACQUISITION.md)
 - [OSM discovery](docs/OSM_DISCOVERY.md)
