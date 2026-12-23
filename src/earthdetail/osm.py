@@ -40,12 +40,11 @@ def build_query(bounds: tuple[float, float, float, float]) -> str:
     return (
         "[out:json][timeout:25];"
         "("
-        f"nwr(\u007b{bbox}\u007d)[building];"
-        f"way(\u007b{bbox}\u007d)[highway];"
-        f"nwr(\u007b{bbox}\u007d)[waterway];"
-        f"nwr(\u007b{bbox}\u007d)[natural=water];"
+        f"nwr[building]({bbox});"
+        f"way[highway]({bbox});"
+        f"nwr[waterway]({bbox});"
+        f"nwr[natural=water]({bbox});"
         ");out body geom;"
-    ).replace("{", "").replace("}", "")
 
 
 def discover_osm(
