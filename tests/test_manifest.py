@@ -9,6 +9,7 @@ from earthdetail.manifest import (
     read_manifest,
     sha256_file,
     write_manifest,
+    verify_source,
 )
 
 
@@ -84,3 +85,18 @@ def test_manifest_rejects_non_string_required_fields():
 def test_manifest_rejects_non_string_optional_fields():
     with pytest.raises(ValueError, match="source_crs"):
         sample_manifest(source_crs=25829)
+
+
+def test_verify_source_accepts_matching_checksum(tmp_path):
+    path = tmp_path / "source.bin"
+    path.write_bytes(b"verified source")
+    manifest = sample_manifest(sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+    assert verify_source(manifest, path) is True
+
+
+def test_verify_source_rejects_changed_file(tmp_path):
+    path = tmp_path / "source.bin"
+    path.write_bytes(b"changed source")
+    manifest = sample_manifest(sha256="b" * 64)
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        verify_source(manifest, path)
