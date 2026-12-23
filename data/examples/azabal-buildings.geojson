@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","name":"synthetic-example-not-real-data","features":[{"type":"Feature","id":"synthetic-1","properties":{"class":"building","synthetic":true},"geometry":{"type":"Polygon","coordinates":[[[-6.3001,40.2974],[-6.3000,40.2974],[-6.3000,40.2975],[-6.3001,40.2975],[-6.3001,40.2974]]]}}]}
