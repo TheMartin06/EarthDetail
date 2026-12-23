@@ -106,14 +106,42 @@ def validate_geojson(payload: dict[str, Any]) -> list[Finding]:
         if feature.get("type") != "Feature":
             findings.append(Finding("feature.invalid", "error", "Entry is not a GeoJSON Feature", feature_id))
             continue
-        geometry = feature.get("geometry")
-        if not isinstance(geometry, dict):
-            findings.append(Finding("geometry.missing", "error", "Feature has no geometry object", feature_id))
+        if "geometry" not in feature:
+            findings.append(
+                Finding("geometry.missing", "error", "Feature has no geometry member", feature_id)
+            )
         else:
-            problem = _geometry_problem(geometry)
-            if problem:
-                findings.append(Finding("geometry.invalid", "error", problem, feature_id))
-        properties = feature.get("properties", {})
-        if properties is not None and not isinstance(properties, dict):
-            findings.append(Finding("properties.invalid", "error", "Feature properties must be an object or null", feature_id))
+            geometry = feature["geometry"]
+            if geometry is None:
+                findings.append(
+                    Finding(
+                        "geometry.null",
+                        "warning",
+                        "Feature geometry is null; it has no spatial location",
+                        feature_id,
+                    )
+                )
+            elif not isinstance(geometry, dict):
+                findings.append(
+                    Finding("geometry.invalid", "error", "Feature geometry must be an object or null", feature_id)
+                )
+            else:
+                problem = _geometry_problem(geometry)
+                if problem:
+                    findings.append(Finding("geometry.invalid", "error", problem, feature_id))
+        if "properties" not in feature:
+            findings.append(
+                Finding("properties.missing", "error", "Feature has no properties member", feature_id)
+            )
+        else:
+            properties = feature["properties"]
+            if properties is not None and not isinstance(properties, dict):
+                findings.append(
+                    Finding(
+                        "properties.invalid",
+                        "error",
+                        "Feature properties must be an object or null",
+                        feature_id,
+                    )
+                )
     return findings
