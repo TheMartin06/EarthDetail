@@ -6,7 +6,7 @@ EarthDetail 0.2 introduces a local, auditable review queue for candidate GeoJSON
 
 1. Open **Candidate review**.
 2. Select **Import GeoJSON candidates…**, choose a FeatureCollection, assign a saved project zone and enter a source label.
-3. Select a row and choose **Accept selected** or **Reject selected**. An optional note is recorded.
+3. Double-click a row to inspect its full properties, geometry and review history. Select a row and choose **Accept selected** or **Reject selected**. An optional note is recorded.
 4. Choose **Export accepted…** to create a local GeoJSON containing accepted candidates only.
 
 ## CLI workflow
