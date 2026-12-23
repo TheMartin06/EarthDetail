@@ -47,4 +47,4 @@ The example dataset is synthetic and does not represent real buildings.
 - docs/: architecture, policy and pilot plan
 - tests/: automated tests
 
-See docs/ARCHITECTURE.md, docs/DATA_POLICY.md, docs/AZABAL_PILOT.md and docs/UPDATES_AND_INSTALLER.md.
+See docs/ARCHITECTURE.md, docs/DATA_POLICY.md, docs/MANIFESTS.md, docs/AZABAL_PILOT.md and docs/UPDATES_AND_INSTALLER.md.
