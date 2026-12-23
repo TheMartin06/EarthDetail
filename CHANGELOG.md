@@ -8,7 +8,7 @@ All notable project changes are recorded here. EarthDetail is in early developme
 - Persistent local candidate review queue for GeoJSON FeatureCollections.
 - Deterministic candidate IDs and duplicate-safe re-imports per zone and source label.
 - Explicit accept/reject decisions with timestamped review history and optional reviewer notes.
-- Local GeoJSON export containing accepted candidates only, with EarthDetail review metadata.
+- Local GeoJSON export containing accepted candidates only, with EarthDetail review metadata and full review history.\n- Candidate imports reject malformed GeoJSON geometry before it enters the review queue.\n- Desktop candidate detail inspection for full properties, geometry and review history.
 - CLI commands for importing, listing, deciding and exporting candidates.
 - Automated tests for persistence, deduplication, decisions and export filtering.
 - Documentation for the review workflow and its safety boundaries.
