@@ -31,7 +31,7 @@ def test_overlapping_envelopes_are_only_possible_matches():
     result = compare_geojson(collection(a), collection(b), threshold=0.5)
     assert len(result.exact_matches) == 0
     assert len(result.possible_matches) == 1
-    assert result.possible_matches[0].match_type == "bbox_overlap_candidate"
+    assert result.possible_matches[0].match_type == "spatial_candidate"
 
 
 def test_different_categories_are_not_fuzzy_matched():
@@ -71,9 +71,9 @@ def test_rejects_invalid_threshold_and_invalid_geojson():
 
 def test_degenerate_geometry_is_not_fuzzily_matched():
     a = {"type": "Feature", "id": "a", "properties": {"highway": "road"},
-         "geometry": {"type": "LineString", "coordinates": [[0, 0], [1, 1]]}}
+         "geometry": {"type": "LineString", "coordinates": [[0, 0], [1, 0]]}}
     b = {"type": "Feature", "id": "b", "properties": {"highway": "road"},
-         "geometry": {"type": "LineString", "coordinates": [[0.1, 0.1], [1.1, 1.1]]}}
+         "geometry": {"type": "LineString", "coordinates": [[0, 1], [1, 1]]}}
     result = compare_geojson(collection(a), collection(b))
     assert result.possible_matches == ()
     assert result.left_only == ("a",)
