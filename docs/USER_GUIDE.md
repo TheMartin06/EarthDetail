@@ -1,0 +1,82 @@
+# EarthDetail desktop user guide
+
+## 1. What this version does
+
+EarthDetail 0.1 is an early development preview for local geospatial inspection. It can:
+- keep a cumulative list of project zones;
+- query a small saved zone against the public Overpass API in read-only mode;
+- save an OSM JSON snapshot and a provenance manifest when you explicitly approve it;
+- inspect the layer metadata advertised by two official IGN PNOA WMS services;
+- validate a local GeoJSON file and save a Markdown report;
+- display local GeoJSON or a previously saved OSM JSON snapshot in the Map viewer.
+
+It does **not** yet download PNOA imagery or LiDAR, compare OSM with Catastro, edit geometries, write changes to OSM, or inject data into BeamNG.Earth. The map is a local vector preview, not a full GIS editor or a satellite basemap.
+
+## 2. Install and launch
+
+For the Windows preview, download `EarthDetail-Windows-x64.exe` from the GitHub Release assets and run it. No Python installation is needed. Windows may show a SmartScreen warning because early preview builds are not code-signed; only run a file obtained from the official EarthDetail repository release.
+
+The application stores its local project under:
+- Windows: `%LOCALAPPDATA%\EarthDetail\project\`
+- Linux: `$XDG_DATA_HOME/EarthDetail/project/` (or `~/.local/share/EarthDetail/project/`)
+
+The project folder is separate from the application executable. Keep it when updating the app: it contains your zone registry and saved raw data.
+
+## 3. Project zones
+
+Open **Project zones** and choose **Add / update zone…**. Enter:
+- a stable ID such as `azabal-core`;
+- a readable name;
+- west, south, east, north in decimal degrees, in that order.
+
+Coordinates use WGS84 / EPSG:4326. Longitudes range from -180 to 180 and latitudes from -90 to 90. The current interactive Overpass query has a small-area safety limit. Updating a zone preserves all other zone records.
+
+## 4. OSM discovery and snapshots
+
+Open **OSM discovery**, choose a saved zone and click **Query selected zone**. The query retrieves a bounded sample of OSM buildings, roads, paths and water features. The counts are an inventory of matching OSM objects, not a completeness score, accuracy score or independent validation.
+
+After a successful query, EarthDetail asks whether to save the response. Choose Yes to write:
+- the raw Overpass JSON response under `project/data/raw/osm/`;
+- a companion `.manifest.json` with provider, licence, attribution, acquisition date, CRS, coverage and SHA-256 checksum.
+
+Saving is local. EarthDetail does not upload anything to OSM. The snapshot records the Overpass response as received; it is not a curated or deduplicated GIS dataset.
+
+## 5. Source catalogue and PNOA WMS inspection
+
+The source table is a catalogue of source families and their current integration state. A row marked catalogue-only is not yet a working downloader.
+
+The PNOA buttons request WMS GetCapabilities metadata from the IGN service. They show the service title, version and named layers. This is **not** a check that a particular zone is covered by imagery, nor does it download pixels. Historical layer names often represent years; availability, resolution, licence and actual spatial coverage still need to be checked before use.
+
+## 6. Map viewer
+
+The Map viewer currently supports two local inputs:
+- **Open GeoJSON…** — Feature, FeatureCollection or geometry JSON with WGS84 longitude/latitude coordinates;
+- **Open OSM snapshot…** — a JSON snapshot previously saved by the OSM discovery tab.
+
+Use the mouse wheel to zoom, drag with the left mouse button to pan, **Zoom to data** to fit the loaded features, and the layer checkboxes to show/hide buildings, roads, water and other features. **Clear map** removes the current view only; it does not delete source files.
+
+The viewer is intentionally read-only. It does not provide vertex editing, snapping, measurement, coordinate transforms, imagery tiles, LiDAR rendering or background map downloads. If a GeoJSON uses projected coordinates (for example EPSG:25829), reproject it to EPSG:4326 before opening it. The viewer does not yet read CRS metadata or transform coordinates automatically.
+
+## 7. GeoJSON QA
+
+Open **GeoJSON QA**, choose a local GeoJSON file and select **Validate selected file**. The source is not modified. Use **Save report…** to export the validation findings as Markdown. This validator checks basic GeoJSON structure; it is not a complete OGC conformance validator or a guarantee of geographic correctness.
+
+## 8. Updates and data safety
+
+Use **Check for updates** to check for a stable GitHub Release. If a newer release is found, the app asks before downloading. The updater verifies the file size, SHA-256 digest and Windows executable header before staging it. Close and reopen EarthDetail to hand off to the staged version.
+
+Keep backups of the local project directory. Do not edit the raw snapshot files by hand. No automatic OSM upload is available. Any future OSM export must remain a separate human-reviewed workflow and comply with the applicable source licences and OSM community process.
+
+## 9. Known limitations
+
+- Windows desktop is the primary packaged target.
+- Map data must be local; there is no online basemap in this release.
+- The map viewer expects WGS84 coordinates and displays simplified feature geometry.
+- OSM discovery is bounded and subject to public Overpass availability and fair-use limits.
+- PNOA integration currently inspects service metadata only.
+- Catastro, LiDAR, BTN and SIGPAC connectors are not implemented yet.
+- No direct editing or export to OSM / BeamNG.Earth is implemented.
+
+## 10. Reporting a problem
+
+When reporting a problem, include the EarthDetail version, the tab and action involved, the full error text, and (if possible) a screenshot. Do not attach API keys, passwords or restricted source datasets.
