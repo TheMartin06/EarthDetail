@@ -1,0 +1,76 @@
+from datetime import date
+import hashlib
+import json
+
+import pytest
+
+from earthdetail.manifest import (
+    DatasetManifest,
+    read_manifest,
+    sha256_file,
+    write_manifest,
+)
+
+
+def sample_manifest(**overrides):
+    values = {
+        "dataset_id": "pnoa-azabal-2026",
+        "provider": "IGN",
+        "product": "PNOA orthophoto",
+        "source_url": "https://example.invalid/dataset",
+        "licence": "CC BY 4.0",
+        "attribution": "© IGN",
+        "acquired_on": date(2026, 12, 1),
+        "source_crs": "EPSG:25829",
+        "coverage": "Azabal pilot",
+        "sha256": "a" * 64,
+        "processing": ("clip", "reproject"),
+    }
+    values.update(overrides)
+    return DatasetManifest(**values)
+
+
+def test_manifest_round_trip(tmp_path):
+    path = tmp_path / "manifest.json"
+    original = sample_manifest()
+    write_manifest(original, path)
+    restored = read_manifest(path)
+    assert restored == original
+    assert json.loads(path.read_text(encoding="utf-8"))["acquired_on"] == "2026-12-01"
+
+
+def test_manifest_rejects_invalid_checksum():
+    with pytest.raises(ValueError, match="sha256"):
+        sample_manifest(sha256="not-a-digest")
+
+
+def test_manifest_rejects_future_acquisition_date():
+    with pytest.raises(ValueError, match="future"):
+        sample_manifest(acquired_on=date(2999, 1, 1))
+
+
+def test_manifest_rejects_missing_required_field():
+    data = sample_manifest().to_dict()
+    del data["licence"]
+    with pytest.raises(ValueError, match="licence"):
+        DatasetManifest.from_dict(data)
+
+
+def test_manifest_rejects_unknown_fields():
+    data = sample_manifest().to_dict()
+    data["trust_me"] = True
+    with pytest.raises(ValueError, match="unknown"):
+        DatasetManifest.from_dict(data)
+
+
+def test_sha256_file_streams_and_matches_hashlib(tmp_path):
+    path = tmp_path / "source.bin"
+    path.write_bytes(b"earthdetail" * 1000)
+    assert sha256_file(path, chunk_size=127) == hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_sha256_file_rejects_non_positive_chunk_size(tmp_path):
+    path = tmp_path / "source.bin"
+    path.write_bytes(b"data")
+    with pytest.raises(ValueError, match="chunk_size"):
+        sha256_file(path, chunk_size=0)
