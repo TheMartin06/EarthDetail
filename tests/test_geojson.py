@@ -18,7 +18,7 @@ def test_valid_feature_collection_has_no_findings():
 
 def test_missing_geometry_is_error():
     payload = {"type": "FeatureCollection", "features": [
-        {"type": "Feature", "id": "x", "properties": {}, "geometry": None}
+        {"type": "Feature", "id": "x", "properties": {}}
     ]}
     findings = validate_geojson(payload)
     assert len(findings) == 1
@@ -73,3 +73,26 @@ def test_accepts_null_properties_as_allowed_by_geojson():
         "type": "Point", "coordinates": [-6.3, 40.2]
     }}
     assert validate_geojson(payload) == []
+
+
+
+def test_null_geometry_is_valid_but_reported_as_warning():
+    payload = {
+        "type": "Feature",
+        "properties": None,
+        "geometry": None,
+    }
+    findings = validate_geojson(payload)
+    assert len(findings) == 1
+    assert findings[0].code == "geometry.null"
+    assert findings[0].severity == "warning"
+
+
+def test_missing_properties_member_is_error():
+    payload = {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [-6.3, 40.2]},
+    }
+    findings = validate_geojson(payload)
+    assert len(findings) == 1
+    assert findings[0].code == "properties.missing"
