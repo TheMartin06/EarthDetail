@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from earthdetail.geojson import validate_geojson
+
 STATUSES = {"proposed", "accepted", "rejected"}
 
 
@@ -91,11 +93,19 @@ class ReviewQueue:
         features = payload.get("features")
         if not isinstance(features, list):
             raise ValueError("FeatureCollection features must be an array")
+        findings = validate_geojson(payload)
+        if findings:
+            first = findings[0]
+            raise ValueError(
+                f"Candidate GeoJSON failed validation ({first.code}): {first.message}"
+            )
         existing = {item.candidate_id: item for item in self.list()}
         added = 0
         for index, feature in enumerate(features):
             if not isinstance(feature, dict):
                 raise ValueError(f"Feature {index} must be an object")
+            if feature.get("type") != "Feature":
+                raise ValueError(f"Feature {index} must have type 'Feature'")
             geometry = feature.get("geometry")
             properties = feature.get("properties") or {}
             if not isinstance(geometry, dict) or not isinstance(properties, dict):
