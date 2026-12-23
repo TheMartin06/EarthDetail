@@ -7,6 +7,7 @@ from pathlib import Path
 
 from earthdetail.geojson import load_geojson, validate_geojson
 from earthdetail.manifest import read_manifest, sha256_file, verify_source
+from earthdetail.osm import DEFAULT_ENDPOINT, discover_osm
 from earthdetail.report import render_report
 from earthdetail.zones import ZoneRecord, ZoneRegistry
 
@@ -46,6 +47,16 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--status", choices=("planned", "acquired", "analysed", "reviewed", "exported"),
                      default="planned")
     add.add_argument("--notes", default="")
+
+    osm = sub.add_parser("osm", help="Read-only OpenStreetMap discovery")
+    osm_sub = osm.add_subparsers(dest="osm_command", required=True)
+    inspect = osm_sub.add_parser("inspect", help="Summarise OSM features inside a small bbox")
+    inspect.add_argument("west", type=float)
+    inspect.add_argument("south", type=float)
+    inspect.add_argument("east", type=float)
+    inspect.add_argument("north", type=float)
+    inspect.add_argument("--endpoint", default=DEFAULT_ENDPOINT)
+    inspect.add_argument("--timeout", type=int, default=45)
     return parser
 
 
@@ -85,7 +96,26 @@ def main() -> int:
                 ))
                 print(f"Saved zone: {args.zone_id}")
                 print(f"Registry: {args.registry}")
-    except (OSError, ValueError) as exc:
+        elif args.command == "osm" and args.osm_command == "inspect":
+            result = discover_osm(
+                (args.west, args.south, args.east, args.north),
+                endpoint=args.endpoint, timeout=args.timeout,
+            )
+            print(json.dumps({
+                "endpoint": result.endpoint,
+                "osm_base_timestamp": result.osm_base_timestamp,
+                "elements": result.element_count,
+                "nodes": result.node_count,
+                "ways": result.way_count,
+                "relations": result.relation_count,
+                "buildings": result.buildings,
+                "roads": result.roads,
+                "paths": result.paths,
+                "water_features": result.water_features,
+                "attribution": "© OpenStreetMap contributors (ODbL)",
+                "read_only": True,
+            }, ensure_ascii=False, indent=2))
+    except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(2, f"earthdetail: {exc}\n")
     return 0
 
