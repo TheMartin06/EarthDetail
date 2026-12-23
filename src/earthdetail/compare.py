@@ -6,6 +6,7 @@ It never claims semantic equivalence or positional accuracy.
 from __future__ import annotations
 
 import hashlib
+import math
 import json
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -110,7 +111,7 @@ def _bbox_distance_m(a, b) -> float:
     """Approximate minimum envelope separation in metres near the feature latitude."""
     lat = (a[1] + a[3] + b[1] + b[3]) / 4.0
     metres_lat = 111_320.0
-    metres_lon = metres_lat * max(0.01, abs(__import__("math").cos(__import__("math").radians(lat))))
+    metres_lon = metres_lat * max(0.01, abs(math.cos(math.radians(lat))))
     dx = max(0.0, a[0] - b[2], b[0] - a[2]) * metres_lon
     dy = max(0.0, a[1] - b[3], b[1] - a[3]) * metres_lat
     return (dx * dx + dy * dy) ** 0.5
