@@ -34,7 +34,9 @@ def test_decision_is_audited_and_only_accepted_exports(tmp_path):
     output = tmp_path / "accepted.geojson"
     assert queue.export_accepted(output) == 1
     payload = json.loads(output.read_text(encoding="utf-8"))
-    assert payload["features"][0]["properties"]["_earthdetail"]["review_status"] == "accepted"
+    metadata = payload["features"][0]["properties"]["_earthdetail"]
+    assert metadata["review_status"] == "accepted"
+    assert metadata["review_history"][-1]["note"] == "Checked against source"
 
 
 def test_rejected_candidate_is_not_exported(tmp_path):
