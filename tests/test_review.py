@@ -1,0 +1,62 @@
+import json
+
+import pytest
+
+from earthdetail.review import ReviewQueue
+
+
+def sample():
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            {"type": "Feature", "properties": {"building": "yes", "name": "A"},
+             "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}}
+        ],
+    }
+
+
+def test_import_is_deduplicated_and_persisted(tmp_path):
+    queue = ReviewQueue(tmp_path / "review.json")
+    assert queue.import_geojson(sample(), "azabal-core", "field-survey") == 1
+    assert queue.import_geojson(sample(), "azabal-core", "field-survey") == 0
+    loaded = ReviewQueue(tmp_path / "review.json")
+    assert len(loaded.list("proposed")) == 1
+    assert loaded.list()[0].properties["name"] == "A"
+
+
+def test_decision_is_audited_and_only_accepted_exports(tmp_path):
+    queue = ReviewQueue(tmp_path / "review.json")
+    queue.import_geojson(sample(), "azabal-core", "survey")
+    candidate = queue.list()[0]
+    decided = queue.decide(candidate.candidate_id, "accepted", "Checked against source")
+    assert decided.status == "accepted"
+    assert [event.status for event in decided.history] == ["proposed", "accepted"]
+    output = tmp_path / "accepted.geojson"
+    assert queue.export_accepted(output) == 1
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert payload["features"][0]["properties"]["_earthdetail"]["review_status"] == "accepted"
+
+
+def test_rejected_candidate_is_not_exported(tmp_path):
+    queue = ReviewQueue(tmp_path / "review.json")
+    queue.import_geojson(sample(), "azabal-core", "survey")
+    candidate = queue.list()[0]
+    queue.decide(candidate.candidate_id, "rejected", "Duplicate")
+    assert queue.export_accepted(tmp_path / "accepted.geojson") == 0
+
+
+def test_decision_cannot_be_repeated_or_reversed(tmp_path):
+    queue = ReviewQueue(tmp_path / "review.json")
+    queue.import_geojson(sample(), "azabal-core", "survey")
+    candidate = queue.list()[0]
+    queue.decide(candidate.candidate_id, "accepted")
+    with pytest.raises(ValueError, match="Only proposed"):
+        queue.decide(candidate.candidate_id, "rejected")
+
+
+def test_invalid_import_and_unknown_candidate_fail(tmp_path):
+    queue = ReviewQueue(tmp_path / "review.json")
+    with pytest.raises(ValueError, match="FeatureCollection"):
+        queue.import_geojson({"type": "Feature"}, "zone", "source")
+    with pytest.raises(KeyError):
+        queue.decide("missing", "accepted")
