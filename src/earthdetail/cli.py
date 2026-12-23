@@ -9,6 +9,7 @@ from earthdetail.geojson import load_geojson, validate_geojson
 from earthdetail.manifest import read_manifest, sha256_file, verify_source
 from earthdetail.osm import DEFAULT_ENDPOINT, discover_osm
 from earthdetail.report import render_report
+from earthdetail.review import ReviewQueue
 from earthdetail.zones import ZoneRecord, ZoneRegistry
 
 
@@ -57,6 +58,21 @@ def _parser() -> argparse.ArgumentParser:
     inspect.add_argument("north", type=float)
     inspect.add_argument("--endpoint", default=DEFAULT_ENDPOINT)
     inspect.add_argument("--timeout", type=int, default=45)
+    review = sub.add_parser("review", help="Manage local human review of candidate features")
+    review.add_argument("--queue", type=Path, required=True, help="Path to review-queue.json")
+    review_sub = review.add_subparsers(dest="review_command", required=True)
+    review_import = review_sub.add_parser("import", help="Import GeoJSON features as proposed candidates")
+    review_import.add_argument("file", type=Path)
+    review_import.add_argument("--zone", required=True)
+    review_import.add_argument("--source", required=True)
+    review_sub.add_parser("list", help="List candidates as JSON")
+    decide = review_sub.add_parser("decide", help="Accept or reject one proposed candidate")
+    decide.add_argument("candidate_id")
+    decide.add_argument("decision", choices=("accepted", "rejected"))
+    decide.add_argument("--note", default="")
+    export = review_sub.add_parser("export", help="Export accepted candidates to GeoJSON")
+    export.add_argument("destination", type=Path)
+
     return parser
 
 
@@ -96,6 +112,25 @@ def main() -> int:
                 ))
                 print(f"Saved zone: {args.zone_id}")
                 print(f"Registry: {args.registry}")
+        elif args.command == "review":
+            queue = ReviewQueue(args.queue)
+            if args.review_command == "import":
+                count = queue.import_geojson(load_geojson(args.file), args.zone, args.source)
+                print(f"Imported {count} new proposed candidate(s).")
+            elif args.review_command == "list":
+                print(json.dumps([
+                    {"candidate_id": item.candidate_id, "zone_id": item.zone_id,
+                     "source": item.source, "status": item.status,
+                     "properties": item.properties, "created_at": item.created_at,
+                     "updated_at": item.updated_at}
+                    for item in queue.list()
+                ], ensure_ascii=False, indent=2))
+            elif args.review_command == "decide":
+                item = queue.decide(args.candidate_id, args.decision, args.note)
+                print(f"{item.candidate_id}: {item.status}")
+            elif args.review_command == "export":
+                count = queue.export_accepted(args.destination)
+                print(f"Exported {count} accepted candidate(s) to {args.destination}")
         elif args.command == "osm" and args.osm_command == "inspect":
             result = discover_osm(
                 (args.west, args.south, args.east, args.north),
