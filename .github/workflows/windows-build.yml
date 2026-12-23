@@ -19,22 +19,33 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Check release version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must be X.Y.Z" }
+          "value=$version" >> $env:GITHUB_OUTPUT
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$version") {
+            throw "Release tag must match VERSION (expected v$version)"
+          }
       - name: Install package and desktop builder
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[desktop]" pyinstaller
-      - name: Build Windows application
-        run: pyinstaller --noconfirm --clean --windowed --name EarthDetail --collect-all PySide6 src/earthdetail/desktop.py
-      - name: Package portable folder
-        run: Compress-Archive -Path dist/EarthDetail -DestinationPath EarthDetail-Windows-x64.zip
+      - name: Build single-file Windows executable
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name EarthDetail-Windows-x64 --paths src --collect-all PySide6 --add-data "VERSION;." src/earthdetail/desktop.py
+          Copy-Item dist/EarthDetail-Windows-x64.exe EarthDetail-Windows-x64.exe
       - uses: actions/upload-artifact@v4
         with:
           name: EarthDetail-Windows-x64
-          path: EarthDetail-Windows-x64.zip
+          path: EarthDetail-Windows-x64.exe
           if-no-files-found: error
-      - name: Publish ZIP to GitHub Release
+      - name: Publish direct EXE asset to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: EarthDetail-Windows-x64.zip
+          files: EarthDetail-Windows-x64.exe
           generate_release_notes: true
