@@ -56,7 +56,7 @@ def main() -> int:
             print(f"Dataset: {manifest.dataset_id}")
             print(f"SHA-256: {manifest.sha256}")
     except (OSError, ValueError) as exc:
-        parser.exit(2, f"earthdetail: {exc}\\n")
+        parser.exit(2, f"earthdetail: {exc}\n")
     return 0
 
 
