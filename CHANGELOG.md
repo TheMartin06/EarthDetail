@@ -5,7 +5,7 @@ All notable project changes are recorded here. EarthDetail is in early developme
 ## [0.2.0] - 2026-12-23
 
 ### Added
-- Persistent local candidate review queue for GeoJSON FeatureCollections.
+- Conservative comparison of two WGS84 GeoJSON FeatureCollections: exact geometry matches, possible same-category bounding-box correspondences and unmatched features.\n- CLI `earthdetail compare` with configurable overlap threshold and JSON report output.\n- Documentation describing comparison limits and human-review requirements.\n- Persistent local candidate review queue for GeoJSON FeatureCollections.
 - Deterministic candidate IDs and duplicate-safe re-imports per zone and source label.
 - Explicit accept/reject decisions with timestamped review history and optional reviewer notes.
 - Local GeoJSON export containing accepted candidates only, with EarthDetail review metadata and full review history.\n- Candidate imports reject malformed GeoJSON geometry before it enters the review queue.\n- Desktop candidate detail inspection for full properties, geometry and review history.
