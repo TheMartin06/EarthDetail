@@ -41,6 +41,7 @@ class ComparisonResult:
             "limitations": [
                 "Comparison uses geometry fingerprints and bounding boxes only.",
                 "Possible matches require human review; they are not confirmed duplicates.",
+                "Zero-area line/point envelopes use approximate envelope separation, not line or point geometry distance.",
                 "No CRS transformation, topology repair or semantic equivalence is inferred.",
                 "A feature listed as only-in-one-source may exist under a different geometry or representation.",
             ],
@@ -104,15 +105,30 @@ def _overlap_ratio(a, b) -> float:
     return intersection / min(area_a, area_b) if intersection else 0.0
 
 
+def _bbox_distance_m(a, b) -> float:
+    """Approximate minimum envelope separation in metres near the feature latitude."""
+    lat = (a[1] + a[3] + b[1] + b[3]) / 4.0
+    metres_lat = 111_320.0
+    metres_lon = metres_lat * max(0.01, abs(__import__("math").cos(__import__("math").radians(lat))))
+    dx = max(0.0, a[0] - b[2], b[0] - a[2]) * metres_lon
+    dy = max(0.0, a[1] - b[3], b[1] - a[3]) * metres_lat
+    return (dx * dx + dy * dy) ** 0.5
+
+
 def _fingerprint(feature: dict[str, Any]) -> str:
     geometry = feature.get("geometry")
     canonical = json.dumps(geometry, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def compare_geojson(left: dict[str, Any], right: dict[str, Any], threshold: float = 0.5) -> ComparisonResult:
+def compare_geojson(
+    left: dict[str, Any], right: dict[str, Any], threshold: float = 0.5,
+    max_distance_m: float = 12.0,
+) -> ComparisonResult:
     if not 0 < threshold <= 1:
         raise ValueError("threshold must be greater than 0 and at most 1")
+    if not 0 <= max_distance_m <= 1000:
+        raise ValueError("max_distance_m must be between 0 and 1000 metres")
     for label, payload in (("left", left), ("right", right)):
         if not isinstance(payload, dict) or payload.get("type") != "FeatureCollection":
             raise ValueError(f"{label} input must be a GeoJSON FeatureCollection")
@@ -156,8 +172,13 @@ def compare_geojson(left: dict[str, Any], right: dict[str, Any], threshold: floa
             if j in used_right or b["bounds"] is None or a["category"] != b["category"]:
                 continue
             ratio = _overlap_ratio(a["bounds"], b["bounds"])
-            if ratio >= threshold:
-                possible_candidates.append((ratio, i, j))
+            distance = _bbox_distance_m(a["bounds"], b["bounds"])
+            if ratio >= threshold or (
+                (a["bounds"][2] == a["bounds"][0] or a["bounds"][3] == a["bounds"][1]
+                 or b["bounds"][2] == b["bounds"][0] or b["bounds"][3] == b["bounds"][1])
+                and distance <= max_distance_m
+            ):
+                possible_candidates.append((max(ratio, 0.0), i, j))
     possible = []
     for ratio, i, j in sorted(possible_candidates, reverse=True):
         if i in used_left or j in used_right:
