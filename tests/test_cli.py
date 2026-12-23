@@ -111,6 +111,6 @@ def test_validate_command_writes_report_without_modifying_input(
         ["earthdetail", "validate", str(source), "--report", str(report)],
     )
     assert main() == 0
-    assert "Validation" in capsys.readouterr().out
+    assert "validation report" in capsys.readouterr().out
     assert report.is_file()
     assert source.read_text(encoding="utf-8") == original
