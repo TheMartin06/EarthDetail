@@ -3,11 +3,13 @@ name: Windows desktop build
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -29,3 +31,10 @@ jobs:
         with:
           name: EarthDetail-Windows-x64
           path: EarthDetail-Windows-x64.zip
+          if-no-files-found: error
+      - name: Publish ZIP to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: EarthDetail-Windows-x64.zip
+          generate_release_notes: true
