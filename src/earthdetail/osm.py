@@ -45,6 +45,7 @@ def build_query(bounds: tuple[float, float, float, float]) -> str:
         f"nwr[waterway]({bbox});"
         f"nwr[natural=water]({bbox});"
         ");out body geom;"
+    )
 
 
 def discover_osm(
