@@ -31,10 +31,17 @@ class DatasetManifest:
 
     def __post_init__(self) -> None:
         for field_name in ("dataset_id", "provider", "product", "licence"):
-            if not getattr(self, field_name).strip():
-                raise ValueError(f"{field_name} must not be empty")
-        if not _SHA256.fullmatch(self.sha256.lower()):
+            value = getattr(self, field_name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{field_name} must be a non-empty string")
+        for field_name in ("source_url", "attribution", "source_crs", "coverage"):
+            value = getattr(self, field_name)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"{field_name} must be a string or null")
+        if not isinstance(self.sha256, str) or not _SHA256.fullmatch(self.sha256.lower()):
             raise ValueError("sha256 must be a 64-character hexadecimal digest")
+        if not isinstance(self.acquired_on, date):
+            raise ValueError("acquired_on must be a date")
         if self.acquired_on > date.today():
             raise ValueError("acquired_on cannot be in the future")
         if not isinstance(self.processing, tuple):
