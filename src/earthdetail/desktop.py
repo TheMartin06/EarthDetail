@@ -9,6 +9,9 @@ from earthdetail.geojson import load_geojson, validate_geojson
 from earthdetail.report import render_report
 from earthdetail.osm import OSMDiscovery, discover_osm
 from earthdetail.snapshot import save_osm_snapshot
+from earthdetail.wms import (
+    PNOA_HISTORICAL_WMS, PNOA_MAXIMUM_CURRENT_WMS, WMSCapabilities, inspect_wms,
+)
 from earthdetail.sources import SOURCE_CATALOGUE
 from earthdetail.updater import (
     UpdateError, check_latest_release, current_version, download_and_stage, maybe_handoff,
@@ -68,6 +71,17 @@ def main() -> int:
             except (RuntimeError, ValueError) as exc:
                 self.finished_discovery.emit(None, str(exc))
 
+    class WMSWorker(QThread):
+        finished_inspection = Signal(object, object)
+        def __init__(self, endpoint: str, parent=None) -> None:
+            super().__init__(parent)
+            self.endpoint = endpoint
+        def run(self) -> None:
+            try:
+                self.finished_inspection.emit(inspect_wms(self.endpoint), None)
+            except (RuntimeError, ValueError) as exc:
+                self.finished_inspection.emit(None, str(exc))
+
     class MainWindow(QMainWindow):
         def __init__(self) -> None:
             super().__init__()
@@ -80,6 +94,7 @@ def main() -> int:
             self.update_worker = None
             self.download_worker = None
             self.osm_worker = None
+            self.wms_worker = None
             self.last_osm_result: OSMDiscovery | None = None
 
             tabs = QTabWidget()
@@ -145,6 +160,18 @@ def main() -> int:
             )
             note.setWordWrap(True)
             layout.addWidget(note)
+            pnoa_buttons = QHBoxLayout()
+            latest = QPushButton("Inspect PNOA latest WMS")
+            historical = QPushButton("Inspect PNOA historical WMS")
+            latest.clicked.connect(lambda: self.run_wms_inspection(PNOA_MAXIMUM_CURRENT_WMS))
+            historical.clicked.connect(lambda: self.run_wms_inspection(PNOA_HISTORICAL_WMS))
+            pnoa_buttons.addWidget(latest)
+            pnoa_buttons.addWidget(historical)
+            layout.addLayout(pnoa_buttons)
+            self.wms_output = QTextEdit()
+            self.wms_output.setReadOnly(True)
+            self.wms_output.setMaximumHeight(150)
+            layout.addWidget(self.wms_output)
             table = QTableWidget(len(SOURCE_CATALOGUE), 5)
             table.setHorizontalHeaderLabels(["Source", "Provider", "Coverage", "Data types", "Current capability"])
             for row, source in enumerate(SOURCE_CATALOGUE):
@@ -237,6 +264,30 @@ def main() -> int:
                     self.osm_output.append(f"\nSaved snapshot: {source}\nManifest: {manifest}")
                 except (OSError, ValueError) as exc:
                     QMessageBox.warning(self, "Could not save snapshot", str(exc))
+
+        def run_wms_inspection(self, endpoint: str) -> None:
+            if self.wms_worker is not None and self.wms_worker.isRunning():
+                return
+            self.wms_output.setPlainText("Contacting the official IGN WMS GetCapabilities service…")
+            self.wms_worker = WMSWorker(endpoint, self)
+            self.wms_worker.finished_inspection.connect(self.wms_inspection_finished)
+            self.wms_worker.start()
+
+        def wms_inspection_finished(self, result: object, error: object) -> None:
+            if error:
+                self.wms_output.setPlainText(f"WMS inspection failed: {error}")
+                return
+            lines = [
+                f"Service: {result.service_title or 'title not supplied'}",
+                f"Version: {result.version}",
+                f"Named layers: {len(result.layers)}",
+            ]
+            lines.extend(f"• {layer.name} — {layer.title}" for layer in result.layers)
+            lines.append(
+                "Capabilities response only: this confirms service/layer metadata, "
+                "not imagery coverage or data availability inside a specific zone."
+            )
+            self.wms_output.setPlainText("\n".join(lines))
 
         def refresh_zones(self) -> None:
             try:
