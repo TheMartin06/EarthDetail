@@ -60,3 +60,21 @@ def test_invalid_import_and_unknown_candidate_fail(tmp_path):
         queue.import_geojson({"type": "Feature"}, "zone", "source")
     with pytest.raises(KeyError):
         queue.decide("missing", "accepted")
+
+
+def test_import_rejects_invalid_geojson_geometry(tmp_path):
+    queue = ReviewQueue(tmp_path / "review.json")
+    payload = sample()
+    payload["features"][0]["geometry"]["coordinates"] = [[200, 0], [201, 1]]
+    with pytest.raises(ValueError, match="failed validation"):
+        queue.import_geojson(payload, "azabal-core", "survey")
+    assert queue.list() == ()
+
+
+def test_import_rejects_null_geometry(tmp_path):
+    queue = ReviewQueue(tmp_path / "review.json")
+    payload = sample()
+    payload["features"][0]["geometry"] = None
+    with pytest.raises(ValueError, match="failed validation"):
+        queue.import_geojson(payload, "azabal-core", "survey")
+    assert queue.list() == ()
