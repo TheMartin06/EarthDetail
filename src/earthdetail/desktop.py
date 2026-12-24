@@ -991,8 +991,8 @@ def main() -> int:
 
         def refresh_mtn_zones(self) -> None:
             self.mtn_zone.clear()
-            for zone in ZoneRegistry(_project_data_dir() / "zones.json").list():
-                self.mtn_zone.addItem(zone.name, zone)
+            for zone in self.registry.list():
+                self.mtn_zone.addItem(f"{zone.name} ({zone.zone_id})", zone)
 
         def run_mtn25_discovery(self) -> None:
             zone = self.mtn_zone.currentData()
