@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 import json
+import math
 from pathlib import Path
 import zipfile
 
@@ -133,12 +134,18 @@ def discover_mtn25_sheets(
         selected = geographic[geographic.geometry.intersects(aoi)]
         for _, row in selected.iterrows():
             geometry = row.geometry
-            properties = {
-                str(key): (value.item() if hasattr(value, "item") else value)
-                for key, value in row.drop(labels=[geographic.geometry.name]).items()
-                if value is None or isinstance(value, (str, int, float, bool))
-                or hasattr(value, "item")
-            }
+            properties: dict[str, object] = {}
+            for key, raw_value in row.drop(labels=[geographic.geometry.name]).items():
+                value = raw_value.item() if hasattr(raw_value, "item") else raw_value
+                if value is None:
+                    properties[str(key)] = None
+                elif isinstance(value, float) and not math.isfinite(value):
+                    properties[str(key)] = None
+                elif isinstance(value, (str, int, float, bool)):
+                    properties[str(key)] = value
+                elif hasattr(value, "isoformat"):
+                    properties[str(key)] = value.isoformat()
+
             feature = {
                 "type": "Feature",
                 "geometry": mapping(geometry),
