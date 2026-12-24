@@ -330,6 +330,23 @@ class WMSBackgroundWorker(QThread):
             self.finished_image.emit(None, str(exc))
 
 
+class OvertureMapExportWorker(QThread):
+    finished_export = Signal(object, object)
+
+    def __init__(self, source: str, destination: str, parent=None):
+        super().__init__(parent)
+        self.source = source
+        self.destination = destination
+
+    def run(self):
+        try:
+            from earthdetail.overture_export import export_overture_geojson
+            result = export_overture_geojson(self.source, self.destination)
+            self.finished_export.emit(result, None)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.finished_export.emit(None, str(exc))
+
+
 class MapTab(QWidget):
     """Multi-source local map workspace with a persistent, independent layer list."""
 
@@ -357,10 +374,13 @@ class MapTab(QWidget):
         pnoa = QPushButton("Load PNOA background…")
         fit = QPushButton("Zoom to data")
         clear = QPushButton("Clear map")
+        overture_export = QPushButton("Prepare Overture GeoParquet layer…")
+        self.overture_export_button = overture_export
+        overture_export.clicked.connect(self.export_overture_layer)
         save_pnoa = QPushButton("Save PNOA image + georeference…")
         save_pnoa.setEnabled(False)
         self.save_pnoa_button = save_pnoa
-        for button in (open_geo, open_osm, pnoa, save_pnoa, fit, clear):
+        for button in (open_geo, open_osm, overture_export, pnoa, save_pnoa, fit, clear):
             buttons.addWidget(button)
         layout.addLayout(buttons)
         self.layer_list = QListWidget()
@@ -397,6 +417,7 @@ class MapTab(QWidget):
         layout.addWidget(self.status)
         self.wms_worker = None
         self.wms_capabilities_worker = None
+        self.overture_export_worker = None
         self._pnoa_result = None
         self.pending_wms_bbox = None
         open_geo.clicked.connect(lambda: self.add_local_file(False))
@@ -462,8 +483,10 @@ class MapTab(QWidget):
         title = "Open saved OSM snapshot" if osm else "Open GeoJSON layer"
         file_filter = "JSON (*.json)" if osm else "GeoJSON (*.geojson *.json)"
         path, _ = QFileDialog.getOpenFileName(self, title, "", file_filter)
-        if not path:
-            return
+        if path:
+            self._register_local_file(path, osm)
+
+    def _register_local_file(self, path: str, osm: bool = False):
         source_type = "osm-json" if osm else "geojson"
         try:
             features = self._layer_features(path, source_type)
@@ -498,6 +521,43 @@ class MapTab(QWidget):
             )
         except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
             QMessageBox.warning(self, "Could not add map layer", str(exc))
+
+    def export_overture_layer(self):
+        source, _ = QFileDialog.getOpenFileName(
+            self, "Select acquired Overture GeoParquet", "", "GeoParquet (*.parquet)"
+        )
+        if not source:
+            return
+        default_output = str(
+            Path(source).parent.parent / "processed" / f"{Path(source).stem}.geojson"
+        )
+        destination, _ = QFileDialog.getSaveFileName(
+            self, "Save derived map layer", default_output, "GeoJSON (*.geojson)"
+        )
+        if not destination:
+            return
+        if self.overture_export_worker is not None and self.overture_export_worker.isRunning():
+            return
+        self.overture_export_button.setEnabled(False)
+        self.status.setText("Verifying source manifest and preparing the Overture map layer…")
+        self.overture_export_worker = OvertureMapExportWorker(source, destination, self)
+        self.overture_export_worker.finished_export.connect(self.overture_export_finished)
+        self.overture_export_worker.finished.connect(
+            lambda: self.overture_export_button.setEnabled(True)
+        )
+        self.overture_export_worker.start()
+
+    def overture_export_finished(self, result, error):
+        if error:
+            self.status.setText(f"Overture map export failed: {error}")
+            QMessageBox.warning(self, "Overture map export", error)
+            return
+        output, manifest, count, digest = result
+        self._register_local_file(str(output), False)
+        self.status.setText(
+            f"Overture derivative loaded · {count} features · SHA-256 {digest} · "
+            f"manifest: {manifest} · raw GeoParquet unchanged."
+        )
 
     def selected_layer_changed(self, current, previous=None):
         if current is None:
