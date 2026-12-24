@@ -127,6 +127,18 @@ def _parser() -> argparse.ArgumentParser:
     catastro_export.add_argument("source", type=Path, help="Existing raw GML with its acquisition manifest")
     catastro_export.add_argument("--output", type=Path, required=True, help="New .geojson destination; never overwrites")
 
+    reconcile = sub.add_parser("reconcile", help="Group GeoJSON records by explicitly mapped identifiers")
+    reconcile_sub = reconcile.add_subparsers(dest="reconcile_command", required=True)
+    reconcile_run = reconcile_sub.add_parser("run", help="Compare two sources using a shared, explicitly configured identifier namespace")
+    reconcile_run.add_argument("left", type=Path)
+    reconcile_run.add_argument("right", type=Path)
+    reconcile_run.add_argument("--left-name", required=True)
+    reconcile_run.add_argument("--right-name", required=True)
+    reconcile_run.add_argument("--left-id-property", required=True)
+    reconcile_run.add_argument("--right-id-property", required=True)
+    reconcile_run.add_argument("--namespace", required=True,
+                               help="Explicit identifier namespace shared by both mappings; never guessed")
+
     review = sub.add_parser("review", help="Manage local human review of candidate features")
     review.add_argument("--queue", type=Path, required=True, help="Path to review-queue.json")
     review_sub = review.add_subparsers(dest="review_command", required=True)
@@ -169,6 +181,51 @@ def main() -> int:
                 args.report.parent.mkdir(parents=True, exist_ok=True)
                 args.report.write_text(output + ("" if output.endswith("\n") else "\n"), encoding="utf-8")
             print(output, end="" if output.endswith("\n") else "\n")
+        elif args.command == "reconcile" and args.reconcile_command == "run":
+            from earthdetail.reconcile import read_identifier_features, reconcile_by_identifier
+            left_features = read_identifier_features(
+                args.left, source_name=args.left_name,
+                identifier_property=args.left_id_property,
+                identifier_namespace=args.namespace,
+            )
+            right_features = read_identifier_features(
+                args.right, source_name=args.right_name,
+                identifier_property=args.right_id_property,
+                identifier_namespace=args.namespace,
+            )
+            groups = reconcile_by_identifier((left_features, right_features))
+            output = {
+                "method": "explicit_identifier_only",
+                "namespace": args.namespace,
+                "left_source": args.left_name,
+                "right_source": args.right_name,
+                "left_records_with_identifier": len(left_features),
+                "right_records_with_identifier": len(right_features),
+                "matched_groups": [
+                    {
+                        "identifier": group.identifier_value,
+                        "members": [
+                            {
+                                "source": member.source_name,
+                                "feature_id": member.feature_id,
+                                "geometry_type": member.geometry_type,
+                                "source_path": member.source_path,
+                                "properties": member.properties,
+                                "manifest": member.manifest,
+                            }
+                            for member in group.members
+                        ],
+                    }
+                    for group in groups
+                ],
+                "limitations": [
+                    "Only explicitly mapped identifiers are matched.",
+                    "No geometry-based or semantic equivalence is inferred.",
+                    "Attributes and source geometries are not merged or modified.",
+                    "The namespace mapping must be justified by the operator.",
+                ],
+            }
+            print(json.dumps(output, ensure_ascii=False, indent=2))
         elif args.command == "hash":
             print(sha256_file(args.file))
         elif args.command == "manifest" and args.manifest_command == "show":
