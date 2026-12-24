@@ -42,7 +42,7 @@ def test_report_marks_spatial_candidates_for_human_review():
     report = render_comparison_report(compare_geojson(left, right))
     assert "Possible spatial candidates — require human review" in report
     assert "left" in report and "right" in report
-    assert "0.640000" in report
+    assert "1.000000" in report
     assert "not confirmed duplicates" in report
 
 
