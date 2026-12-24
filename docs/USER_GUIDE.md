@@ -61,7 +61,20 @@ The viewer is intentionally read-only. It does not provide vertex editing, snapp
 
 Open **GeoJSON QA**, choose a local GeoJSON file and select **Validate selected file**. The source is not modified. Use **Save report…** to export the validation findings as Markdown. This validator checks basic GeoJSON structure; it is not a complete OGC conformance validator or a guarantee of geographic correctness.
 
-## 8. Candidate review queue
+## 8. Source comparison
+
+Open **Source comparison**, choose two local GeoJSON FeatureCollections in WGS84, and select **Compare sources**. The report separates exact geometry matches, possible spatial candidates and features present in only one source. Possible candidates are screening results only; inspect the original data before deciding whether two features represent the same real-world object. Select **Save comparison report…** to export the readable Markdown report.
+
+The command line offers the same comparison in JSON (the default, suitable for scripts) or Markdown:
+
+```powershell
+earthdetail compare source-a.geojson source-b.geojson
+earthdetail compare source-a.geojson source-b.geojson --format markdown --report comparison.md
+```
+
+The comparator uses geometry fingerprints and bounding-box screening, not full topology, semantic matching or exact geodesic distance. It does not modify either source, accept candidates or create an OSM changeset. See [CROSS_SOURCE_COMPARISON.md](CROSS_SOURCE_COMPARISON.md).
+
+## 9. Candidate review queue
 
 The Candidate review tab provides the graphical queue workflow. Import a GeoJSON FeatureCollection, assign it to a saved project zone, enter a source label, then select candidates and accept or reject them. The queue is stored locally in the project folder. This is a review interface, not yet a graphical digitising or vertex-editing tool. The same operations are also available through the CLI:
 
@@ -76,13 +89,13 @@ Replace `CANDIDATE_ID` with the ID shown by the list command. Import creates pro
 
 The export contains accepted candidates only. It is a local GeoJSON file, not an OSM changeset; EarthDetail does not upload it or change BeamNG.Earth. Acceptance in EarthDetail does not replace licence checks, source validation or OSM community import review. See [REVIEW_WORKFLOW.md](REVIEW_WORKFLOW.md).
 
-## 9. Updates and data safety
+## 10. Updates and data safety
 
 Use **Check for updates** to check for a stable GitHub Release. If a newer release is found, the app asks before downloading. The updater verifies the file size, SHA-256 digest and Windows executable header before staging it. Close and reopen EarthDetail to hand off to the staged version.
 
 Keep backups of the local project directory. Do not edit the raw snapshot files by hand. No automatic OSM upload is available. Any future OSM export must remain a separate human-reviewed workflow and comply with the applicable source licences and OSM community process.
 
-## 10. Known limitations
+## 11. Known limitations
 
 - Windows desktop is the primary packaged target.
 - Map data must be local; there is no online basemap in this release.
@@ -92,6 +105,6 @@ Keep backups of the local project directory. Do not edit the raw snapshot files 
 - Catastro, LiDAR, BTN and SIGPAC connectors are not implemented yet.
 - No direct editing or export to OSM / BeamNG.Earth is implemented.
 
-## 11. Reporting a problem
+## 12. Reporting a problem
 
 When reporting a problem, include the EarthDetail version, the tab and action involved, the full error text, and (if possible) a screenshot. Do not attach API keys, passwords or restricted source datasets.
