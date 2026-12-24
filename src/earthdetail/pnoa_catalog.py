@@ -113,6 +113,8 @@ class PNOALotStatus:
     source_url: str
     status_checked_on: str
     notes: str
+    mosaic_created_on: str | None = None
+    dataset_metadata_url: str | None = None
 
 
 # Snapshot of the official PNOA project-status table consulted on 2026-12-24.
