@@ -9,7 +9,7 @@ from pathlib import Path
 from earthdetail.geojson import load_geojson, validate_geojson
 from earthdetail.compare import compare_geojson
 from earthdetail.comparison_report import render_comparison_report
-from earthdetail.mapview import MapTab
+from earthdetail.mapview import GeoMapView, MapTab, geojson_overlay_features
 from earthdetail.report import render_report
 from earthdetail.review import ReviewQueue
 from earthdetail.osm import OSMDiscovery, discover_osm
@@ -208,6 +208,13 @@ def main() -> int:
             self.compare_output = QTextEdit()
             self.compare_output.setReadOnly(True)
             layout.addWidget(self.compare_output, 1)
+            preview = QPushButton("Preview both sources on map")
+            preview.clicked.connect(self.preview_comparison_map)
+            layout.addWidget(preview)
+            self.compare_map = GeoMapView()
+            layout.addWidget(self.compare_map, 1)
+            self.compare_map_status = QLabel("Map preview is local and read-only.")
+            layout.addWidget(self.compare_map_status)
             return page
 
         def choose_compare_file(self, side: str) -> None:
@@ -243,6 +250,28 @@ def main() -> int:
                 self.compare_save_button.setEnabled(True)
             except (OSError, ValueError) as exc:
                 QMessageBox.warning(self, "Comparison failed", str(exc))
+
+        def preview_comparison_map(self) -> None:
+            if not self.compare_left or not self.compare_right:
+                QMessageBox.information(
+                    self, "Source comparison", "Choose both GeoJSON source files first."
+                )
+                return
+            try:
+                left = load_geojson(Path(self.compare_left))
+                right = load_geojson(Path(self.compare_right))
+                features_a = geojson_overlay_features(left)
+                features_b = geojson_overlay_features(right)
+                self.compare_map.clear_layers()
+                self.compare_map.set_layer("source_a", features_a)
+                self.compare_map.set_layer("source_b", features_b)
+                self.compare_map_status.setText(
+                    f"Source A: {len(features_a)} geometries (orange) · "
+                    f"Source B: {len(features_b)} geometries (blue) · "
+                    "simplified overlay; source files unchanged."
+                )
+            except (OSError, ValueError, TypeError) as exc:
+                QMessageBox.warning(self, "Map preview failed", str(exc))
 
         def save_comparison_report(self) -> None:
             if not self.comparison_report:
