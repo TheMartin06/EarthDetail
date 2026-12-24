@@ -40,11 +40,11 @@ PRODUCTS: tuple[PNOAProduct, ...] = (
     PNOAProduct(
         "maximum-current", "PNOA Máxima Actualidad",
         "Latest definitive orthophoto mosaic available for each MTN25 sheet.",
-        "One MTN25 sheet", ("COG",), "ETRS89 / UTM zone (REGCAN95 in Canary Islands)",
+        "One MTN25 sheet", ("COG", "SHP/ZIP", "XML"), "ETRS89 / UTM zone (REGCAN95 in Canary Islands)",
         "National programme; exact sheet availability must be checked per AOI.",
         "https://centrodedescargas.cnig.es/CentroDescargas/ortofoto-pnoa-maxima-actualidad",
         PNOACapability.DOWNLOAD_SEARCH,
-        "Continuous maintenance; CNIG search locates source mosaics. WMS/WMTS is a separate preview/display service.",
+        "Continuous maintenance. The COG is accompanied by XML metadata and a shapefile describing per-pixel source date and geometric resolution. WMS/WMTS is a separate preview/display service.",
         "https://www.ign.es/wms-inspire/pnoa-ma",
     ),
     PNOAProduct(
