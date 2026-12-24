@@ -38,7 +38,7 @@ def main() -> int:
     try:
         from PySide6.QtCore import QThread, QTimer, Signal
         from PySide6.QtWidgets import (
-            QApplication, QComboBox, QFileDialog, QHBoxLayout, QInputDialog,
+            QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QInputDialog,
             QLabel, QMainWindow, QMessageBox, QPushButton, QTabWidget,
             QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
         )
@@ -188,6 +188,23 @@ def main() -> int:
             buttons.addWidget(run)
             buttons.addWidget(save)
             layout.addLayout(buttons)
+            settings = QHBoxLayout()
+            settings.addWidget(QLabel("Minimum bbox overlap:"))
+            self.compare_threshold = QDoubleSpinBox()
+            self.compare_threshold.setRange(0.01, 1.0)
+            self.compare_threshold.setSingleStep(0.05)
+            self.compare_threshold.setDecimals(2)
+            self.compare_threshold.setValue(0.50)
+            settings.addWidget(self.compare_threshold)
+            settings.addWidget(QLabel("Maximum line/point envelope distance (m):"))
+            self.compare_distance = QDoubleSpinBox()
+            self.compare_distance.setRange(0.0, 1000.0)
+            self.compare_distance.setSingleStep(1.0)
+            self.compare_distance.setDecimals(1)
+            self.compare_distance.setValue(12.0)
+            settings.addWidget(self.compare_distance)
+            settings.addStretch(1)
+            layout.addLayout(settings)
             self.compare_output = QTextEdit()
             self.compare_output.setReadOnly(True)
             layout.addWidget(self.compare_output, 1)
@@ -216,6 +233,8 @@ def main() -> int:
                 result = compare_geojson(
                     load_geojson(Path(self.compare_left)),
                     load_geojson(Path(self.compare_right)),
+                    threshold=self.compare_threshold.value(),
+                    max_distance_m=self.compare_distance.value(),
                 )
                 self.comparison_report = render_comparison_report(
                     result, Path(self.compare_left).name, Path(self.compare_right).name
