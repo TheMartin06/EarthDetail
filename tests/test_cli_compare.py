@@ -52,5 +52,5 @@ def test_compare_markdown_format_writes_markdown_report(tmp_path, monkeypatch, c
     stdout = capsys.readouterr().out
     saved = report.read_text(encoding="utf-8")
     assert stdout == saved
-    assert "# Source comparison" in saved
+    assert "# Cross-source comparison" in saved
     assert "left.geojson" in saved and "right.geojson" in saved
