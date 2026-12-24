@@ -181,10 +181,12 @@ class GeoMapView(QGraphicsView):
                     aggregate.addPath(_path_for(points, geometry))
             pen = QPen(QColor(color), pen_width)
             pen.setCosmetic(True)
-            item = self.scene().addPath(
-                aggregate, pen,
-                QBrush(QColor(color + "55")) if fill else QBrush(Qt.BrushStyle.NoBrush),
-            )
+            brush = QBrush(Qt.BrushStyle.NoBrush)
+            if fill:
+                fill_color = QColor(color)
+                fill_color.setAlpha(85)
+                brush = QBrush(fill_color)
+            item = self.scene().addPath(aggregate, pen, brush)
             item.setOpacity(self._opacities.get(layer, 1.0))
             item.setZValue(float(-self._orders.get(layer, 0)))
         self.scene().setSceneRect(0, 0, width, height)
