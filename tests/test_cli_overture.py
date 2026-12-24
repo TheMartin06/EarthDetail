@@ -4,6 +4,7 @@ from pathlib import Path
 
 from earthdetail import cli
 from earthdetail.overture import OvertureAcquisition, OvertureRelease
+from earthdetail.zones import ZoneRecord, ZoneRegistry
 
 
 def test_overture_latest_command(monkeypatch, capsys):
@@ -21,10 +22,14 @@ def test_overture_latest_command(monkeypatch, capsys):
 def test_overture_download_command(monkeypatch, tmp_path, capsys):
     output = tmp_path / "buildings.parquet"
     manifest = tmp_path / "buildings.manifest.json"
+    registry_path = tmp_path / "zones.json"
+    ZoneRegistry(registry_path).upsert(
+        ZoneRecord("azabal", "Azabal", (-6.2, 40.2, -6.1, 40.3))
+    )
     monkeypatch.setattr(sys, "argv", [
         "earthdetail", "overture", "download", "building",
+        "--registry", str(registry_path),
         "--zone", "azabal",
-        "--bounds=-6.2,40.2,-6.1,40.3",
         "--output", str(output),
     ])
 
@@ -46,16 +51,21 @@ def test_overture_download_command(monkeypatch, tmp_path, capsys):
     assert payload["size_bytes"] == 123
 
 
-def test_overture_download_rejects_bad_bounds(monkeypatch, capsys):
+def test_overture_download_rejects_unknown_saved_zone(monkeypatch, tmp_path, capsys):
+    registry_path = tmp_path / "zones.json"
+    ZoneRegistry(registry_path).upsert(
+        ZoneRecord("other", "Other", (-6.2, 40.2, -6.1, 40.3))
+    )
     monkeypatch.setattr(sys, "argv", [
         "earthdetail", "overture", "download", "building",
-        "--zone", "azabal", "--bounds", "bad,bounds",
-        "--output", "out.parquet",
+        "--registry", str(registry_path),
+        "--zone", "azabal",
+        "--output", str(tmp_path / "out.parquet"),
     ])
     try:
         cli.main()
     except SystemExit as exc:
         assert exc.code == 2
     else:
-        raise AssertionError("CLI should reject malformed bounds")
-    assert "--bounds" in capsys.readouterr().err
+        raise AssertionError("CLI should reject an unknown saved zone")
+    assert "Unknown project zone" in capsys.readouterr().err
