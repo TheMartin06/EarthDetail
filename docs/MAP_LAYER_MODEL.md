@@ -19,6 +19,6 @@ The registry stores configuration and references only. It does not copy, rewrite
 
 ## Current implementation boundary
 
-This is the persistence/model foundation, not yet the finished graphical layer manager. The current Map viewer still loads one vector source at a time and uses its existing category checkboxes. A later UI change will connect independent source rows to this registry, add/remove individual sources and toggle them without replacing the other visible layers.
+The desktop Map viewer now connects this registry to an independent source-layer list. Users can add several GeoJSON/OSM inputs, toggle each source, reload it from its original path and detach its catalogue entry without deleting the source. Existing project layers are restored on startup when their paths are still available.
 
-The registry does not imply support for arbitrary raster formats, reprojection, remote tile services, LiDAR rendering or 3D layers. Those require separate readers and rendering work.
+The current UI supports local GeoJSON and saved OSM JSON vectors. Opacity and ordering are persisted as model fields but do not yet have graphical controls or full compositing behavior. The registry does not imply support for arbitrary raster formats, reprojection, remote tile services, LiDAR rendering or 3D layers. Those require separate readers and rendering work.
