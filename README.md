@@ -6,7 +6,7 @@ Independent, evidence-backed geospatial QA and enrichment toolkit for preparing 
 
 The desktop comparison workflow produces readable reports, overlays source A and B on the map, lists individual features and lets a reviewer highlight and transfer a selected feature into the review queue. Candidate provenance includes the source file path, SHA-256 and verified sidecar manifest metadata when available. The map can keep multiple local GeoJSON and saved OSM JSON layers visible independently.
 
-**Important boundaries:** PNOA is currently a bounded WMS display image, not a raw orthophoto download. LiDAR, Catastro, BTN and SIGPAC acquisition connectors are not yet implemented. The map is read-only and expects WGS84/EPSG:4326 vector coordinates. Possible spatial matches require human verification. EarthDetail does not automatically upload edits to OSM or modify BeamNG.Earth.
+**Important boundaries:** PNOA is currently a bounded WMS display image, not a raw orthophoto download. LiDAR, BTN and SIGPAC acquisition connectors are not yet implemented. Catastro currently supports read-only WFS metadata discovery (not feature download). The map is read-only and expects WGS84/EPSG:4326 vector coordinates. Possible spatial matches require human verification. EarthDetail does not automatically upload edits to OSM or modify BeamNG.Earth.
 
 ## Download and updates
 
@@ -44,7 +44,7 @@ earthdetail overture download building --registry "$env:LOCALAPPDATA/EarthDetail
 
 The connector resolves the area from the existing project zone registry, caps each bbox at 2 degrees per side, preserves the acquired extract as GeoParquet, refuses to overwrite an existing file, and writes a SHA-256 provenance manifest. Review Overture's product-specific licensing and attribution caveats before redistribution.
 
-See [docs/OVERTURE_ACQUISITION.md](docs/OVERTURE_ACQUISITION.md).
+See [docs/OVERTURE_ACQUISITION.md](docs/OVERTURE_ACQUISITION.md). After acquisition, create a separate map-ready derivative with `pip install -e ".[overture-map]"` and `earthdetail overture export-geojson data/raw/azabal-buildings.parquet --output data/processed/azabal-buildings.geojson`. Raw GeoParquet is retained unchanged; the derived GeoJSON gets its own manifest. See [docs/OVERTURE_MAP_EXPORT.md](docs/OVERTURE_MAP_EXPORT.md).
 
 ## Principles
 
@@ -75,5 +75,6 @@ See [docs/OVERTURE_ACQUISITION.md](docs/OVERTURE_ACQUISITION.md).
 - [PNOA WMS inspection](docs/PNOA_WMS_INSPECTION.md)
 - [Data policy](docs/DATA_POLICY.md)
 - [Dataset manifests](docs/MANIFESTS.md)
+- [Overture map export](docs/OVERTURE_MAP_EXPORT.md)
 - [Azabal pilot](docs/AZABAL_PILOT.md)
 - [Updates and installer](docs/UPDATES_AND_INSTALLER.md)
