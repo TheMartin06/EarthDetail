@@ -69,3 +69,26 @@ def test_overture_download_rejects_unknown_saved_zone(monkeypatch, tmp_path, cap
     else:
         raise AssertionError("CLI should reject an unknown saved zone")
     assert "Unknown project zone" in capsys.readouterr().err
+
+
+
+def test_overture_export_geojson_command(monkeypatch, tmp_path, capsys):
+    source = tmp_path / "source.parquet"
+    output = tmp_path / "processed.geojson"
+    manifest = tmp_path / "processed.manifest.json"
+    source.write_bytes(b"PAR1")
+    monkeypatch.setattr(sys, "argv", [
+        "earthdetail", "overture", "export-geojson", str(source),
+        "--output", str(output),
+    ])
+
+    def fake_export(actual_source, actual_output):
+        assert actual_source == source
+        assert actual_output == output
+        return output, manifest, 42, "b" * 64
+
+    monkeypatch.setattr(cli, "export_overture_geojson", fake_export)
+    assert cli.main() == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["features"] == 42
+    assert payload["raw_source_preserved"] is True
