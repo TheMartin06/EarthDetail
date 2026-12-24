@@ -131,6 +131,45 @@ class ReviewQueue:
         self._write(tuple(existing.values()))
         return added
 
+    def import_feature(self, feature: dict[str, Any], zone_id: str, source: str) -> Candidate:
+        """Import one validated GeoJSON Feature for explicit human review.
+
+        Re-importing the same feature for the same zone/source returns the existing
+        candidate and preserves its decision history.
+        """
+        if not isinstance(feature, dict) or feature.get("type") != "Feature":
+            raise ValueError("Single-candidate import requires a GeoJSON Feature")
+        payload = {"type": "FeatureCollection", "features": [feature]}
+        findings = validate_geojson(payload)
+        if findings:
+            first = findings[0]
+            raise ValueError(
+                f"Candidate feature failed validation ({first.code}): {first.message}"
+            )
+        geometry = feature.get("geometry")
+        properties = feature.get("properties") or {}
+        if not isinstance(geometry, dict) or not isinstance(properties, dict):
+            raise ValueError("Candidate feature must have object geometry and properties")
+        _json_value(geometry)
+        _json_value(properties)
+        stable_payload = json.dumps(
+            [zone_id, source, geometry, properties], sort_keys=True,
+            separators=(",", ":"), ensure_ascii=False, allow_nan=False,
+        )
+        candidate_id = hashlib.sha256(stable_payload.encode("utf-8")).hexdigest()[:20]
+        existing = {item.candidate_id: item for item in self.list()}
+        if candidate_id in existing:
+            return existing[candidate_id]
+        now = _now()
+        candidate = Candidate(
+            candidate_id, zone_id, source, properties, geometry,
+            created_at=now, updated_at=now,
+            history=(ReviewEvent("proposed", now, "Imported as a single feature for human review"),),
+        )
+        existing[candidate_id] = candidate
+        self._write(tuple(existing.values()))
+        return candidate
+
     def decide(self, candidate_id: str, status: str, note: str = "") -> Candidate:
         if status not in {"accepted", "rejected"}:
             raise ValueError("A review decision must be accepted or rejected")
