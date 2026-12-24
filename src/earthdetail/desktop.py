@@ -268,20 +268,20 @@ def main() -> int:
             page = QWidget()
             layout = QVBoxLayout(page)
             intro = QLabel(
-                "Inventario local de archivos por zona. La presencia de un archivo no demuestra cobertura geográfica."
+                tr("Local inventory of files for a zone. File presence does not prove geographic coverage.")
             )
             intro.setWordWrap(True)
             layout.addWidget(intro)
             controls = QHBoxLayout()
             self.inventory_zone = QComboBox()
             self.inventory_data_dir = QLineEdit(str(_project_data_dir() / "data"))
-            browse = QPushButton("Examinar…")
+            browse = QPushButton(tr("Browse…"))
             browse.clicked.connect(self.choose_inventory_directory)
-            run = QPushButton("Generar inventario")
+            run = QPushButton(tr("Generate inventory"))
             run.clicked.connect(self.run_zone_inventory)
-            controls.addWidget(QLabel("Zona:"))
+            controls.addWidget(QLabel(tr("Zone:")))
             controls.addWidget(self.inventory_zone, 1)
-            controls.addWidget(QLabel("Carpeta de datos:"))
+            controls.addWidget(QLabel(tr("Data folder:")))
             controls.addWidget(self.inventory_data_dir, 2)
             controls.addWidget(browse)
             controls.addWidget(run)
@@ -289,7 +289,7 @@ def main() -> int:
             self.inventory_output = QTextEdit()
             self.inventory_output.setReadOnly(True)
             self.inventory_output.setPlaceholderText(
-                "Selecciona una zona y genera el inventario de sus archivos locales."
+                tr("Select a zone and generate an inventory of its local files.")
             )
             layout.addWidget(self.inventory_output, 1)
             self.refresh_inventory_zones()
@@ -309,7 +309,7 @@ def main() -> int:
 
         def choose_inventory_directory(self) -> None:
             selected = QFileDialog.getExistingDirectory(
-                self, "Seleccionar carpeta de datos", self.inventory_data_dir.text()
+                self, tr("Choose data folder"), self.inventory_data_dir.text()
             )
             if selected:
                 self.inventory_data_dir.setText(selected)
@@ -317,7 +317,7 @@ def main() -> int:
         def run_zone_inventory(self) -> None:
             zone_id = self.inventory_zone.currentData()
             if not zone_id:
-                QMessageBox.information(self, "Inventario", "Primero crea o selecciona una zona.")
+                QMessageBox.information(self, tr("Inventory"), tr("Create or select a zone first."))
                 return
             data_dir = Path(self.inventory_data_dir.text()).expanduser()
             try:
@@ -356,7 +356,7 @@ def main() -> int:
                 lines.extend(["", "Aviso: inventario local; no demuestra cobertura ni integridad temática de la zona."])
                 self.inventory_output.setPlainText("\n".join(lines))
             except (OSError, ValueError) as exc:
-                QMessageBox.warning(self, "No se pudo generar el inventario", str(exc))
+                QMessageBox.warning(self, tr("Could not generate inventory"), str(exc))
 
         def _build_compare_tab(self) -> QWidget:
             page = QWidget()
