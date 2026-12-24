@@ -94,6 +94,12 @@ def download_overture(
     if not isinstance(zone_id, str) or not zone_id.strip():
         raise ValueError("zone_id must be a non-empty string")
 
+    target = Path(destination)
+    if target.suffix.lower() != ".parquet":
+        raise ValueError("Overture raw acquisition must use a .parquet destination.")
+    if target.exists():
+        raise FileExistsError(f"Refusing to overwrite existing source data: {target}")
+
     selected_release = release or discover_latest_release()
     if not isinstance(selected_release, OvertureRelease):
         raise TypeError("release must be an OvertureRelease")
@@ -107,11 +113,6 @@ def download_overture(
             "Install EarthDetail with: pip install -e '.[overture]'"
         ) from exc
 
-    target = Path(destination)
-    if target.suffix.lower() != ".parquet":
-        raise ValueError("Overture raw acquisition must use a .parquet destination.")
-    if target.exists():
-        raise FileExistsError(f"Refusing to overwrite existing source data: {target}")
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{target.stem}.", suffix=".parquet", dir=target.parent
