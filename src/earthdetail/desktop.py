@@ -20,6 +20,7 @@ from earthdetail.wms import (
     PNOA_HISTORICAL_WMS, PNOA_MAXIMUM_CURRENT_WMS, WMSCapabilities, inspect_wms,
 )
 from earthdetail.sources import SOURCE_CATALOGUE
+from earthdetail.catastro import inspect_catastro_wfs
 from earthdetail.updater import (
     UpdateError, check_latest_release, current_version, download_and_stage, maybe_handoff,
 )
@@ -89,6 +90,17 @@ def main() -> int:
             except (RuntimeError, ValueError) as exc:
                 self.finished_inspection.emit(None, str(exc))
 
+    class CatastroWFSWorker(QThread):
+        finished_inspection = Signal(object, object)
+        def __init__(self, theme: str, parent=None) -> None:
+            super().__init__(parent)
+            self.theme = theme
+        def run(self) -> None:
+            try:
+                self.finished_inspection.emit(inspect_catastro_wfs(self.theme), None)
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.finished_inspection.emit(None, str(exc))
+
     class MainWindow(QMainWindow):
         def __init__(self) -> None:
             super().__init__()
@@ -102,6 +114,7 @@ def main() -> int:
             self.download_worker = None
             self.osm_worker = None
             self.wms_worker = None
+            self.catastro_worker = None
             self.last_osm_result: OSMDiscovery | None = None
 
             tabs = QTabWidget()
@@ -613,8 +626,8 @@ def main() -> int:
             page = QWidget()
             layout = QVBoxLayout(page)
             note = QLabel(
-                "Catalogue only: these are source families, not live coverage checks. "
-                "No endpoint is contacted and no availability or licence is inferred here."
+                "Source catalogue plus explicit live capability checks. A successful service "
+                "inspection does not prove coverage in a project zone or mean data has been downloaded."
             )
             note.setWordWrap(True)
             layout.addWidget(note)
@@ -630,12 +643,30 @@ def main() -> int:
             self.wms_output.setReadOnly(True)
             self.wms_output.setMaximumHeight(150)
             layout.addWidget(self.wms_output)
+            catastro_row = QHBoxLayout()
+            catastro_row.addWidget(QLabel("Catastro INSPIRE theme:"))
+            self.catastro_theme = QComboBox()
+            self.catastro_theme.addItem("Cadastral parcels", "parcels")
+            self.catastro_theme.addItem("Buildings", "buildings")
+            self.catastro_theme.addItem("Addresses", "addresses")
+            inspect_catastro = QPushButton("Inspect Catastro WFS")
+            inspect_catastro.clicked.connect(self.run_catastro_inspection)
+            catastro_row.addWidget(self.catastro_theme)
+            catastro_row.addWidget(inspect_catastro)
+            layout.addLayout(catastro_row)
+            self.catastro_output = QTextEdit()
+            self.catastro_output.setReadOnly(True)
+            self.catastro_output.setMaximumHeight(190)
+            self.catastro_output.setPlaceholderText("Catastro WFS service metadata will appear here.")
+            layout.addWidget(self.catastro_output)
             table = QTableWidget(len(SOURCE_CATALOGUE), 5)
             table.setHorizontalHeaderLabels(["Source", "Provider", "Coverage", "Data types", "Current capability"])
             for row, source in enumerate(SOURCE_CATALOGUE):
                 capability = {
                     "osm": "Read-only Overpass discovery",
                     "pnoa-orthophoto": "Official WMS capabilities inspection",
+                    "catastro": "Read-only INSPIRE WFS metadata discovery",
+                    "overture": "Latest STAC release + bounded acquisition (CLI)",
                 }.get(source.source_id, "Catalogue only — connector pending")
                 values = (source.name, source.provider, source.global_or_regional,
                           ", ".join(source.data_types), capability)
@@ -750,6 +781,37 @@ def main() -> int:
                 "not imagery coverage or data availability inside a specific zone."
             )
             self.wms_output.setPlainText("\n".join(lines))
+
+        def run_catastro_inspection(self) -> None:
+            if self.catastro_worker is not None and self.catastro_worker.isRunning():
+                return
+            theme = self.catastro_theme.currentData()
+            self.catastro_output.setPlainText(
+                f"Contacting official Catastro INSPIRE WFS GetCapabilities ({theme})…"
+            )
+            self.catastro_worker = CatastroWFSWorker(theme, self)
+            self.catastro_worker.finished_inspection.connect(self.catastro_inspection_finished)
+            self.catastro_worker.start()
+
+        def catastro_inspection_finished(self, result: object, error: object) -> None:
+            if error:
+                self.catastro_output.setPlainText(f"Catastro WFS inspection failed: {error}")
+                return
+            lines = [
+                f"Theme: {result.theme}",
+                f"Service: {result.title or 'title not supplied'}",
+                f"Endpoint: {result.endpoint}",
+                f"WFS version: {result.version or 'not supplied'}",
+                f"Advertised feature types: {len(result.feature_types)}",
+            ]
+            lines.extend(f"• {item.name} — {item.title}" for item in result.feature_types)
+            lines.append("Operations: " + (", ".join(result.operations) or "not supplied"))
+            lines.append("Output formats: " + (", ".join(result.output_formats) or "not supplied"))
+            lines.append(
+                "Metadata discovery only: no features were downloaded and no coverage "
+                "claim is made for any saved project zone."
+            )
+            self.catastro_output.setPlainText("\\n".join(lines))
 
         def refresh_zones(self) -> None:
             try:
