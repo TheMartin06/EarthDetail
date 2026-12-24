@@ -15,6 +15,7 @@ from earthdetail.review import ReviewQueue
 from earthdetail.zones import ZoneRecord, ZoneRegistry
 from earthdetail.area import BoundingBox
 from earthdetail.overture import discover_latest_release, download_overture
+from earthdetail.catastro import inspect_catastro_wfs
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -83,6 +84,12 @@ def _parser() -> argparse.ArgumentParser:
     overture_download.add_argument("--zone", required=True, help="Existing project zone identifier")
     overture_download.add_argument("--output", type=Path, required=True,
                                    help="New .parquet destination; existing files are never overwritten")
+
+    catastro = sub.add_parser("catastro", help="Inspect official Catastro INSPIRE WFS metadata")
+    catastro_sub = catastro.add_subparsers(dest="catastro_command", required=True)
+    catastro_inspect = catastro_sub.add_parser("inspect", help="Read GetCapabilities for one INSPIRE theme")
+    catastro_inspect.add_argument("theme", choices=("parcels", "buildings", "addresses"))
+    catastro_inspect.add_argument("--timeout", type=int, default=25)
 
     review = sub.add_parser("review", help="Manage local human review of candidate features")
     review.add_argument("--queue", type=Path, required=True, help="Path to review-queue.json")
@@ -175,6 +182,24 @@ def main() -> int:
                 "feature_type": result.feature_type,
                 "size_bytes": result.size_bytes,
                 "sha256": result.sha256,
+            }, ensure_ascii=False, indent=2))
+        elif args.command == "catastro" and args.catastro_command == "inspect":
+            result = inspect_catastro_wfs(args.theme, timeout=args.timeout)
+            print(json.dumps({
+                "provider": "Dirección General del Catastro",
+                "theme": result.theme,
+                "endpoint": result.endpoint,
+                "version": result.version,
+                "title": result.title,
+                "feature_types": [
+                    {"name": item.name, "title": item.title}
+                    for item in result.feature_types
+                ],
+                "operations": list(result.operations),
+                "output_formats": list(result.output_formats),
+                "capability": "discovered",
+                "download_implemented": False,
+                "read_only": True,
             }, ensure_ascii=False, indent=2))
         elif args.command == "review":
             queue = ReviewQueue(args.queue)
