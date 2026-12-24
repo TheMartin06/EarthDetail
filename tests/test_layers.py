@@ -88,3 +88,35 @@ def test_unknown_visibility_or_remove_id_is_rejected(tmp_path):
         registry.set_visibility("missing", True)
     with pytest.raises(KeyError):
         registry.remove("missing")
+
+
+
+def test_opacity_update_and_move_preserve_layer_metadata(tmp_path):
+    registry = LayerRegistry(tmp_path / "layers.json")
+    registry.upsert(layer("roads", order=0))
+    registry.upsert(layer("buildings", order=1))
+    registry.set_opacity("roads", 0.35)
+    registry.move("buildings", -1)
+    records = registry.list()
+    assert [item.layer_id for item in records] == ["buildings", "roads"]
+    saved_roads = next(item for item in records if item.layer_id == "roads")
+    assert saved_roads.opacity == 0.35
+    assert saved_roads.metadata["licence"] == "CC0"
+
+
+def test_move_rejects_invalid_direction_and_unknown_layer(tmp_path):
+    registry = LayerRegistry(tmp_path / "layers.json")
+    registry.upsert(layer("roads"))
+    with pytest.raises(ValueError):
+        registry.move("roads", 0)
+    with pytest.raises(KeyError):
+        registry.move("missing", 1)
+
+
+def test_opacity_rejects_invalid_values(tmp_path):
+    registry = LayerRegistry(tmp_path / "layers.json")
+    registry.upsert(layer("roads"))
+    with pytest.raises(ValueError):
+        registry.set_opacity("roads", float("nan"))
+    with pytest.raises(KeyError):
+        registry.set_opacity("missing", 0.5)
