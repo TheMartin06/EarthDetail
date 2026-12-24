@@ -35,22 +35,28 @@ class GeoMapView(QGraphicsView):
         self._layers: dict[str, list[tuple[str, list[tuple[float, float]]]]] = {}
         self._visibility: dict[str, bool] = {}
         self._styles: dict[str, str] = {}
+        self._opacities: dict[str, float] = {}
+        self._orders: dict[str, int] = {}
 
     def wheelEvent(self, event):
         factor = 1.22 if event.angleDelta().y() > 0 else 1 / 1.22
         self.scale(factor, factor)
 
-    def set_layer(self, name: str, features: list[tuple[str, list[tuple[float, float]]]], color: str | None = None):
+    def set_layer(self, name: str, features: list[tuple[str, list[tuple[float, float]]]], color: str | None = None, opacity: float = 1.0, order: int = 0):
         self._layers[name] = features
         self._visibility.setdefault(name, True)
         if color:
             self._styles[name] = color
+        self._opacities[name] = max(0.0, min(1.0, float(opacity)))
+        self._orders[name] = max(0, int(order))
         self.redraw()
 
     def remove_layer(self, name: str):
         self._layers.pop(name, None)
         self._visibility.pop(name, None)
         self._styles.pop(name, None)
+        self._opacities.pop(name, None)
+        self._orders.pop(name, None)
         self.redraw()
 
     def set_visibility(self, name: str, visible: bool):
@@ -83,6 +89,8 @@ class GeoMapView(QGraphicsView):
         self._layers.clear()
         self._visibility.clear()
         self._styles.clear()
+        self._opacities.clear()
+        self._orders.clear()
         self._extent = None
         self.redraw()
 
@@ -150,7 +158,8 @@ class GeoMapView(QGraphicsView):
             background_item = self.scene().addPixmap(pixmap)
             background_item.setPos(top_left)
             background_item.setZValue(-1000)
-        for layer, features in self._layers.items():
+        ordered_layers = sorted(self._layers.items(), key=lambda item: (self._orders.get(item[0], 0), item[0]))
+        for layer, features in ordered_layers:
             if not self._visibility.get(layer, True):
                 continue
             if layer in palette:
@@ -163,11 +172,19 @@ class GeoMapView(QGraphicsView):
                 points = [project(p) for p in coords]
                 pen = QPen(QColor(color), pen_width)
                 pen.setCosmetic(True)
-                self.scene().addPath(_path_for(points, geometry), pen,
-                                     QBrush(QColor(color + "55")) if fill else QBrush(Qt.BrushStyle.NoBrush))
+                item = self.scene().addPath(
+                    _path_for(points, geometry), pen,
+                    QBrush(QColor(color + "55")) if fill else QBrush(Qt.BrushStyle.NoBrush),
+                )
+                item.setOpacity(self._opacities.get(layer, 1.0))
+                item.setZValue(float(self._orders.get(layer, 0)))
                 if geometry == "Point":
-                    self.scene().addEllipse(points[0].x()-3, points[0].y()-3, 6, 6,
-                                            QPen(QColor(color)), QBrush(QColor(color)))
+                    point_item = self.scene().addEllipse(
+                        points[0].x()-3, points[0].y()-3, 6, 6,
+                        QPen(QColor(color)), QBrush(QColor(color)),
+                    )
+                    point_item.setOpacity(self._opacities.get(layer, 1.0))
+                    point_item.setZValue(float(self._orders.get(layer, 0)))
         self.scene().setSceneRect(0, 0, width, height)
         self.fitInView(self.scene().sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
 
@@ -393,7 +410,8 @@ class MapTab(QWidget):
                 features = self._layer_features(record.source_path, record.source_type)
                 self._loaded[record.layer_id] = (record, features)
                 self.map.set_layer(record.layer_id, features,
-                                   self._colors[len(self._loaded) % len(self._colors)])
+                                   self._colors[len(self._loaded) % len(self._colors)],
+                                   opacity=record.opacity, order=record.order)
                 self.map.set_visibility(record.layer_id, record.visible)
             except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
                 self.status.setText(f"Could not restore {record.name}: {exc}")
@@ -449,7 +467,7 @@ class MapTab(QWidget):
             self.layer_registry.upsert(record)
             self._loaded[layer_id] = (record, features)
             color = self._colors[(len(self._loaded) - 1) % len(self._colors)]
-            self.map.set_layer(layer_id, features, color)
+            self.map.set_layer(layer_id, features, color, opacity=record.opacity, order=record.order)
             self.map.set_visibility(layer_id, record.visible)
             self.refresh_layer_list()
             self.status.setText(
