@@ -5,7 +5,6 @@ receives its own manifest linked to the source file's SHA-256.
 """
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from earthdetail.manifest import (
@@ -49,6 +48,7 @@ def export_overture_geojson(
     try:
         import geopandas as gpd
         import pyarrow.parquet as pq
+        import fiona
     except ImportError as exc:
         raise RuntimeError(
             "GeoParquet map export requires the optional dependencies. "
@@ -91,10 +91,17 @@ def export_overture_geojson(
         raise FileExistsError(f"Temporary export path already exists: {temporary}")
     try:
         frame.to_file(temporary, driver="GeoJSON", index=False)
-        with temporary.open("r", encoding="utf-8") as handle:
-            payload = json.load(handle)
-        if payload.get("type") != "FeatureCollection" or not isinstance(payload.get("features"), list):
-            raise RuntimeError("GeoParquet export did not produce a valid GeoJSON FeatureCollection.")
+        # Re-open through Fiona and iterate one feature at a time. Loading the
+        # complete GeoJSON document with json.load() duplicates a potentially
+        # very large export in memory.
+        with fiona.open(temporary, "r") as collection:
+            if collection.driver != "GeoJSON":
+                raise RuntimeError("GeoParquet export did not produce a GeoJSON dataset.")
+            exported_count = sum(1 for _feature in collection)
+        if exported_count != len(frame):
+            raise RuntimeError(
+                f"GeoJSON export contains {exported_count} features; expected {len(frame)}."
+            )
         temporary.replace(target)
     except Exception:
         temporary.unlink(missing_ok=True)
