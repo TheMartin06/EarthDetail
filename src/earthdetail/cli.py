@@ -7,6 +7,7 @@ from pathlib import Path
 
 from earthdetail.geojson import load_geojson, validate_geojson
 from earthdetail.compare import compare_geojson
+from earthdetail.comparison_report import render_comparison_report
 from earthdetail.manifest import read_manifest, sha256_file, verify_source
 from earthdetail.osm import DEFAULT_ENDPOINT, discover_osm
 from earthdetail.report import render_report
@@ -31,7 +32,9 @@ def _parser() -> argparse.ArgumentParser:
                          help="Minimum bounding-box overlap ratio for polygon candidates (default: 0.5)")
     compare.add_argument("--max-distance-m", type=float, default=12.0,
                          help="Maximum approximate envelope separation for line/point candidates (default: 12 m)")
-    compare.add_argument("--report", type=Path, help="Optional JSON report destination")
+    compare.add_argument("--format", choices=("json", "markdown"), default="json",
+                         help="Report format for stdout and --report (default: json)")
+    compare.add_argument("--report", type=Path, help="Optional report destination")
 
     digest = sub.add_parser("hash", help="Calculate a source file SHA-256 checksum")
     digest.add_argument("file", type=Path)
@@ -102,10 +105,13 @@ def main() -> int:
                 load_geojson(args.left), load_geojson(args.right), threshold=args.threshold,
                 max_distance_m=args.max_distance_m
             )
-            output = json.dumps(result.to_dict(), ensure_ascii=False, indent=2)
+            if args.format == "markdown":
+                output = render_comparison_report(result, args.left.name, args.right.name)
+            else:
+                output = json.dumps(result.to_dict(), ensure_ascii=False, indent=2)
             if args.report:
                 args.report.parent.mkdir(parents=True, exist_ok=True)
-                args.report.write_text(output + "\n", encoding="utf-8")
+                args.report.write_text(output + ("" if output.endswith("\n") else "\n"), encoding="utf-8")
             print(output)
         elif args.command == "hash":
             print(sha256_file(args.file))
