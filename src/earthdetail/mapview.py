@@ -9,8 +9,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, QPointF, QThread, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QPolygonF, QImage, QPixmap
+from PySide6.QtCore import Qt, QPointF, QRectF, QThread, Signal
+from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QPolygonF, QImage, QPixmap, QPainterPath
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QGraphicsScene, QGraphicsView, QHBoxLayout,
     QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget, QInputDialog,
@@ -166,25 +166,27 @@ class GeoMapView(QGraphicsView):
                 color, pen_width, fill = palette[layer]
             else:
                 color, pen_width, fill = (self._styles.get(layer, default_colors[sum(map(ord, layer)) % len(default_colors)]), 1.8, False)
+            # Aggregate a complete layer into one scene item instead of creating
+            # one graphics item per feature. This substantially reduces Qt scene
+            # overhead for dense building and road datasets.
+            aggregate = QPainterPath()
             for geometry, coords in features:
                 if not coords:
                     continue
                 points = [project(p) for p in coords]
-                pen = QPen(QColor(color), pen_width)
-                pen.setCosmetic(True)
-                item = self.scene().addPath(
-                    _path_for(points, geometry), pen,
-                    QBrush(QColor(color + "55")) if fill else QBrush(Qt.BrushStyle.NoBrush),
-                )
-                item.setOpacity(self._opacities.get(layer, 1.0))
-                item.setZValue(float(-self._orders.get(layer, 0)))
                 if geometry == "Point":
-                    point_item = self.scene().addEllipse(
-                        points[0].x()-3, points[0].y()-3, 6, 6,
-                        QPen(QColor(color)), QBrush(QColor(color)),
-                    )
-                    point_item.setOpacity(self._opacities.get(layer, 1.0))
-                    point_item.setZValue(float(-self._orders.get(layer, 0)))
+                    point = points[0]
+                    aggregate.addEllipse(QRectF(point.x() - 3, point.y() - 3, 6, 6))
+                else:
+                    aggregate.addPath(_path_for(points, geometry))
+            pen = QPen(QColor(color), pen_width)
+            pen.setCosmetic(True)
+            item = self.scene().addPath(
+                aggregate, pen,
+                QBrush(QColor(color + "55")) if fill else QBrush(Qt.BrushStyle.NoBrush),
+            )
+            item.setOpacity(self._opacities.get(layer, 1.0))
+            item.setZValue(float(-self._orders.get(layer, 0)))
         self.scene().setSceneRect(0, 0, width, height)
         self.fitInView(self.scene().sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
 
