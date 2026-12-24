@@ -78,3 +78,32 @@ def test_does_not_assume_generic_single_shapefile_is_mtn25(tmp_path):
     with pytest.raises(ValueError, match="Could not identify"):
         _shapefile_members(archive, None)
     assert _shapefile_members(archive, "grid.shp") == ["grid.shp"]
+
+
+
+def test_discovers_actual_intersecting_sheet_polygons(tmp_path):
+    geopandas = pytest.importorskip("geopandas")
+    shapely_geometry = pytest.importorskip("shapely.geometry")
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    shp_path = source_dir / "mtn25_actual.shp"
+    frame = geopandas.GeoDataFrame(
+        {"HOJA": ["0575-2", "9999-1"], "NOMBRE": ["Azabal", "Far away"]},
+        geometry=[
+            shapely_geometry.box(-6.4, 40.2, -6.2, 40.4),
+            shapely_geometry.box(-3.0, 40.0, -2.8, 40.2),
+        ],
+        crs="EPSG:4258",
+    )
+    frame.to_file(shp_path, driver="ESRI Shapefile")
+    archive_path = tmp_path / "CUADRICULAS.zip"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        for path in source_dir.iterdir():
+            archive.write(path, path.name)
+    output = tmp_path / "processed" / "sheets.geojson"
+    result = discover_mtn25_sheets(
+        archive_path, BoundingBox(-6.31, 40.28, -6.29, 40.31), output,
+    )
+    assert len(result.sheets) == 1
+    assert result.sheets[0].properties["HOJA"] == "0575-2"
+    assert output.is_file() and result.manifest.is_file()
