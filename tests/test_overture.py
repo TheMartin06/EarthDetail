@@ -150,3 +150,32 @@ def test_download_overture_rejects_unknown_feature_type(tmp_path):
             zone_id="azabal",
             release=overture.OvertureRelease("2026-12-16.0"),
         )
+
+
+def test_download_overture_refuses_existing_manifest_before_client(tmp_path, monkeypatch):
+    destination = tmp_path / "buildings.parquet"
+    manifest = tmp_path / "buildings.manifest.json"
+    manifest.write_text("keep", encoding="utf-8")
+    monkeypatch.setitem(__import__("sys").modules, "overturemaps", None)
+    with pytest.raises(FileExistsError, match="provenance manifest"):
+        overture.download_overture(
+            "building",
+            BoundingBox(-6.2, 40.2, -6.1, 40.3),
+            destination,
+            zone_id="azabal",
+            release=overture.OvertureRelease("2026-12-16.0"),
+        )
+    assert manifest.read_text(encoding="utf-8") == "keep"
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize("release_id", ["../latest", "", "x" * 41, "release/unsafe"])
+def test_download_overture_rejects_invalid_release_identifier(tmp_path, release_id):
+    with pytest.raises(ValueError, match="release identifier"):
+        overture.download_overture(
+            "building",
+            BoundingBox(-6.2, 40.2, -6.1, 40.3),
+            tmp_path / "data.parquet",
+            zone_id="azabal",
+            release=overture.OvertureRelease(release_id),
+        )
