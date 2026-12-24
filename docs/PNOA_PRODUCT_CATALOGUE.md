@@ -24,12 +24,12 @@ Official product descriptions:
 
 ## Extremadura status snapshot
 
-The official PNOA project status table consulted on 24 December 2026 lists:
+The official PNOA project status table consulted on 24 December 2026 lists; the Datos.gob.es dataset record for PNOA 2025 separately records the Extremadura north and south mosaic creation dates as February 2026:
 
 - Extremadura Norte (EXT N): 2025 flight, 0.25 m pixel size, Máxima Actualidad mosaic available.
 - Extremadura Sur (EXT S): 2025 flight, 0.25 m pixel size, Máxima Actualidad mosaic available.
 
-This is regional flight-lot status, not a tile footprint. It does not establish
+Dataset metadata: https://datos.gob.es/es/catalogo/e0dat0002-ortofotos-pnoa-anual-de-2025-maxima-actualidad. This is regional flight-lot status, not a tile footprint. It does not establish
 the exact capture date, resolution at every pixel, or which MTN25 sheet covers
 a specific property or village. Before acquisition, use the CNIG catalogue to
 locate the intersecting MTN25 sheet and inspect its XML metadata and auxiliary
