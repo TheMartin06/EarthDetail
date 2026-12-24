@@ -130,3 +130,29 @@ def verify_source(manifest: DatasetManifest, path: str | Path) -> bool:
             f"expected {manifest.sha256.lower()}, got {actual}"
         )
     return True
+
+
+def build_source_metadata(path: str | Path, source_side: str) -> dict[str, Any]:
+    """Build auditable source identity and verify an optional manifest sidecar.
+
+    The sidecar for a GeoJSON file named dataset.geojson is
+    dataset.manifest.json. Missing sidecars remain explicitly unknown;
+    invalid or mismatched sidecars raise rather than attaching unverified data.
+    """
+    if source_side not in {"A", "B"}:
+        raise ValueError("source_side must be 'A' or 'B'")
+    source_file = Path(path).resolve()
+    metadata: dict[str, Any] = {
+        "source_side": source_side,
+        "source_file": str(source_file),
+        "source_sha256": sha256_file(source_file),
+        "manifest_file": None,
+        "manifest": None,
+    }
+    manifest_path = source_file.with_suffix(".manifest.json")
+    if manifest_path.is_file():
+        manifest = read_manifest(manifest_path)
+        verify_source(manifest, source_file)
+        metadata["manifest_file"] = str(manifest_path)
+        metadata["manifest"] = manifest.to_dict()
+    return metadata
