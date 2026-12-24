@@ -4,6 +4,7 @@ from __future__ import annotations
 import urllib.error
 import urllib.parse
 import urllib.request
+import re
 import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
@@ -108,10 +109,16 @@ def download_catastro_gml(
         raise RuntimeError(f"Could not download Catastro WFS data: {exc}") from exc
     if len(payload) > MAX_RESPONSE_BYTES:
         raise RuntimeError("Catastro WFS response exceeded the 100 MiB safety limit.")
-    if b"<!DOCTYPE" in payload.upper() or b"<!ENTITY" in payload.upper():
+    # Parse only UTF-8 XML. Checking raw bytes alone is insufficient because
+    # UTF-16/UTF-32 encodings can hide DTD declarations from an ASCII byte scan.
+    try:
+        xml_text = payload.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise RuntimeError("Catastro WFS XML must use UTF-8 encoding.") from exc
+    if re.search(r"<!\\s*(?:DOCTYPE|ENTITY)\\b", xml_text, flags=re.IGNORECASE):
         raise RuntimeError("Catastro WFS response contains a prohibited DTD/entity declaration.")
     try:
-        root = ET.fromstring(payload)
+        root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
         raise RuntimeError("Catastro WFS returned invalid GML/XML.") from exc
     if _local_name(root.tag) not in {"FeatureCollection", "FeatureCollectionType"}:
