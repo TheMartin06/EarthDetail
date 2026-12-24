@@ -29,6 +29,7 @@ def test_parse_cnig_pnoa_file_record():
     assert record.product == "Ortofotos PNOA Máxima Actualidad"
     assert record.published_date == "09/2023"
     assert record.size_mb == 351.89
+    assert record.scale == "0,15 M"
     assert record.format == "COG"
     assert "MTN25" in record.download_unit
     assert record.direct_download_url is None
