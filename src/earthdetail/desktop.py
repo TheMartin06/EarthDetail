@@ -258,13 +258,32 @@ def main() -> int:
                 )
                 return
             item = self.comparison_inventory[row]
-            payload = {"type": "FeatureCollection", "features": [item["feature"]]}
-            selected = geojson_overlay_features(payload)
-            self.compare_map.set_layer("selected_feature", selected)
-            self.compare_map_status.setText(
-                f"Highlighted feature {item['feature_id']} from source {item['side']} "
-                "in yellow. The source layers remain unchanged."
-            )
+            try:
+                # Load both source layers on demand so the highlight is never shown
+                # without geographic context, even if the preview button was not used.
+                left = load_geojson(Path(self.compare_left))
+                right = load_geojson(Path(self.compare_right))
+                for label, payload in (("Source A", left), ("Source B", right)):
+                    if not isinstance(payload, dict) or payload.get("type") != "FeatureCollection":
+                        raise ValueError(f"{label} must be a GeoJSON FeatureCollection.")
+                    findings = validate_geojson(payload)
+                    if findings:
+                        first = findings[0]
+                        raise ValueError(
+                            f"{label} failed GeoJSON validation ({first.code}): {first.message}"
+                        )
+                self.compare_map.clear_layers()
+                self.compare_map.set_layer("source_a", geojson_overlay_features(left))
+                self.compare_map.set_layer("source_b", geojson_overlay_features(right))
+                payload = {"type": "FeatureCollection", "features": [item["feature"]]}
+                selected = geojson_overlay_features(payload)
+                self.compare_map.set_layer("selected_feature", selected)
+                self.compare_map_status.setText(
+                    f"Highlighted feature {item['feature_id']} from source {item['side']} "
+                    "in yellow over source A (orange) and source B (blue)."
+                )
+            except (OSError, ValueError, TypeError) as exc:
+                QMessageBox.warning(self, "Map inspection failed", str(exc))
 
         def choose_compare_file(self, side: str) -> None:
             name, _ = QFileDialog.getOpenFileName(
