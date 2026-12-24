@@ -108,7 +108,9 @@ class PNOALotStatus:
     lot_id: str
     region: str
     flight_year: int
-    pixel_size_m: float
+    orthophoto_pixel_size_m: float
+    flight_gsd_m: float
+    flight_date: str
     maximum_current_available: bool
     source_url: str
     status_checked_on: str
@@ -122,16 +124,16 @@ class PNOALotStatus:
 # sheet or exact pixel footprint covers a particular village/property.
 REGIONAL_STATUS_SNAPSHOT: tuple[PNOALotStatus, ...] = (
     PNOALotStatus(
-        "EXT N", "Extremadura norte", 2025, 0.25, True,
+        "EXT N", "Extremadura norte", 2025, 0.25, 0.35, "2025-05-23", True,
         STATUS_PAGE, "2026-12-24",
-        "Maximum-current mosaic is listed as available; confirm the exact MTN25 sheet and acquisition metadata.",
+        "Flight GSD was 0.35 m; the definitive orthophoto mosaic is 0.25 m. Confirm the exact MTN25 sheet and per-pixel source date.",
         "2026-02",
         "https://datos.gob.es/es/catalogo/e0dat0002-ortofotos-pnoa-anual-de-2025-maxima-actualidad",
     ),
     PNOALotStatus(
-        "EXT S", "Extremadura sur", 2025, 0.25, True,
+        "EXT S", "Extremadura sur", 2025, 0.25, 0.35, "2025-05-24", True,
         STATUS_PAGE, "2026-12-24",
-        "Maximum-current mosaic is listed as available; confirm the exact MTN25 sheet and acquisition metadata.",
+        "Flight GSD was 0.35 m; the definitive orthophoto mosaic is 0.25 m. Confirm the exact MTN25 sheet and per-pixel source date.",
         "2026-02",
         "https://datos.gob.es/es/catalogo/e0dat0002-ortofotos-pnoa-anual-de-2025-maxima-actualidad",
     ),
