@@ -1,4 +1,4 @@
-from earthdetail.mapview import _classify, _geojson_features, _osm_features
+from earthdetail.mapview import _classify, _geojson_features, _osm_features, geojson_overlay_features
 
 
 def test_geojson_features_are_grouped_by_tags():
@@ -34,3 +34,25 @@ def test_osm_snapshot_features_are_grouped():
 
 def test_classification_defaults_to_other():
     assert _classify({"landuse": "forest"}) == "other"
+
+
+
+def test_geojson_overlay_flattens_feature_collection_and_geometry_collection():
+    payload = {
+        "type": "FeatureCollection",
+        "features": [
+            {"type": "Feature", "properties": {},
+             "geometry": {"type": "LineString", "coordinates": [[1, 2], [3, 4]]}},
+            {"type": "Feature", "properties": {},
+             "geometry": {"type": "GeometryCollection", "geometries": [
+                 {"type": "Point", "coordinates": [5, 6]},
+                 {"type": "Point", "coordinates": [7, 8]},
+             ]}},
+        ],
+    }
+    result = geojson_overlay_features(payload)
+    assert result == [
+        ("LineString", [(1.0, 2.0), (3.0, 4.0)]),
+        ("Point", [(5.0, 6.0)]),
+        ("Point", [(7.0, 8.0)]),
+    ]
