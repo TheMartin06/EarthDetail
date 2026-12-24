@@ -28,6 +28,7 @@ def test_inventory_counts_geojson_and_verifies_matching_manifest(tmp_path):
     assert result["summary"]["manifest_verified"] == 1
     assert result["items"][0]["geometry_types"] == {"Polygon": 1}
     assert result["items"][0]["provider"] == "Example"
+    assert result["items"][0]["acquired_at"] == "2026-12-01"
 
 
 def test_inventory_excludes_files_assigned_to_other_zone(tmp_path):
@@ -63,3 +64,16 @@ def test_inventory_requires_existing_directory_and_bounded_file_count(tmp_path):
         write_fc(tmp_path / f"{index}.geojson")
     with pytest.raises(ValueError, match="exceeds inventory limit"):
         build_zone_inventory("azabal", tmp_path, max_files=1)
+
+
+
+def test_inventory_uses_canonical_acquired_on_manifest_field(tmp_path):
+    source = write_fc(tmp_path / "buildings.geojson")
+    source.with_suffix(".manifest.json").write_text(json.dumps({
+        "zone_id": "azabal", "provider": "Catastro", "product": "Buildings",
+        "licence": "CC BY 4.0", "acquired_on": "2026-12-24",
+        "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+    }), encoding="utf-8")
+    result = build_zone_inventory("azabal", tmp_path)
+    assert result["items"][0]["acquired_at"] == "2026-12-24"
+    assert result["items"][0]["zone_id"] == "azabal"
