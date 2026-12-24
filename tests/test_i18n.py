@@ -26,3 +26,24 @@ def test_overpass_rate_limit_is_explained():
     message = format_osm_error("Overpass returned HTTP 429; retry later.")
     assert "HTTP 429" in message
     assert "Espera" in message
+
+
+
+def test_source_and_review_explanations_are_translated():
+    from earthdetail.i18n import tr
+
+    assert "no demuestra" in tr(
+        "Source catalogue plus explicit live capability checks. A successful service "
+        "inspection does not prove coverage in a project zone or mean data has been downloaded."
+    )
+    assert "cola de revisión humana" in tr(
+        "Individual features from the last successful comparison. Select one to add "
+        "it to the human review queue; this does not accept or export it."
+    )
+
+
+def test_map_controls_are_translated():
+    from earthdetail.i18n import tr
+
+    assert tr("Open local PNOA COG…") == "Abrir ortofoto PNOA local (COG)…"
+    assert tr("Selected layer opacity:") == "Opacidad de la capa seleccionada:"
