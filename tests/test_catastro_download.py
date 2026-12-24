@@ -129,3 +129,46 @@ def test_download_rejects_mismatched_utm_zone_before_network(tmp_path, monkeypat
             "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
             tmp_path / "bad.gml", zone_id="azabal", epsg=25830,
         )
+
+
+
+def test_projected_bbox_includes_curved_edge_extrema(monkeypatch):
+    class Transformer:
+        @staticmethod
+        def from_crs(source, target, *, always_xy):
+            assert source == "EPSG:4326"
+            assert target == "EPSG:25829"
+            assert always_xy is True
+
+            def transform(longitude, latitude):
+                # Simulate a curved projected parallel whose midpoint extends
+                # beyond the values obtained by transforming only the corners.
+                curve = (0.0005 ** 2 - (longitude + 6.2005) ** 2) * 1_000_000_000
+                return longitude * 100_000, latitude * 100_000 + curve
+
+            return SimpleNamespace(transform=transform)
+
+    monkeypatch.setitem(sys.modules, "pyproj", SimpleNamespace(Transformer=Transformer))
+    projected = download._projected_bbox(
+        BoundingBox(-6.201, 40.2, -6.2, 40.201), 25829
+    )
+
+    # The midpoint of the northern edge is 250 m north of either corner.
+    assert projected[3] == pytest.approx(4_020_350)
+
+
+
+@pytest.mark.parametrize("invalid_coordinate", [float("nan"), float("inf"), float("-inf")])
+def test_projected_bbox_rejects_non_finite_coordinates(monkeypatch, invalid_coordinate):
+    class Transformer:
+        @staticmethod
+        def from_crs(source, target, *, always_xy):
+            return SimpleNamespace(
+                transform=lambda longitude, latitude: (invalid_coordinate, latitude)
+            )
+
+    monkeypatch.setitem(sys.modules, "pyproj", SimpleNamespace(Transformer=Transformer))
+    with pytest.raises(ValueError, match="non-finite"):
+        download._projected_bbox(
+            BoundingBox(-6.201, 40.2, -6.2, 40.201), 25829
+        )
