@@ -231,10 +231,40 @@ def main() -> int:
             self.compare_inventory_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
             self.compare_inventory_table.horizontalHeader().setStretchLastSection(True)
             layout.addWidget(self.compare_inventory_table, 1)
+            inspect_selected = QPushButton("Highlight selected feature on map")
+            inspect_selected.clicked.connect(self.highlight_selected_comparison_feature)
+            layout.addWidget(inspect_selected)
             queue_selected = QPushButton("Add selected feature to review queue…")
             queue_selected.clicked.connect(self.queue_selected_comparison_feature)
             layout.addWidget(queue_selected)
             return page
+
+        def clear_comparison_state(self) -> None:
+            self.comparison_report = ""
+            self.comparison_inventory = ()
+            self.compare_output.clear()
+            self.compare_inventory_table.setRowCount(0)
+            self.compare_save_button.setEnabled(False)
+            self.compare_map.clear_layers()
+            self.compare_map_status.setText(
+                "Sources changed. Run comparison and preview again; previous results were cleared."
+            )
+
+        def highlight_selected_comparison_feature(self) -> None:
+            row = self.compare_inventory_table.currentRow()
+            if row < 0 or row >= len(self.comparison_inventory):
+                QMessageBox.information(
+                    self, "Map inspection", "Select an individual feature from the inventory first."
+                )
+                return
+            item = self.comparison_inventory[row]
+            payload = {"type": "FeatureCollection", "features": [item["feature"]]}
+            selected = geojson_overlay_features(payload)
+            self.compare_map.set_layer("selected_feature", selected)
+            self.compare_map_status.setText(
+                f"Highlighted feature {item['feature_id']} from source {item['side']} "
+                "in yellow. The source layers remain unchanged."
+            )
 
         def choose_compare_file(self, side: str) -> None:
             name, _ = QFileDialog.getOpenFileName(
@@ -248,6 +278,7 @@ def main() -> int:
             else:
                 self.compare_right = name
                 self.compare_right_button.setText(f"Source B: {Path(name).name}")
+            self.clear_comparison_state()
 
         def run_source_comparison(self) -> None:
             if not self.compare_left or not self.compare_right:
@@ -346,6 +377,7 @@ def main() -> int:
                 self.compare_map.clear_layers()
                 self.compare_map.set_layer("source_a", features_a)
                 self.compare_map.set_layer("source_b", features_b)
+                self.compare_map.set_layer("selected_feature", [])
                 self.compare_map_status.setText(
                     f"Source A: {len(features_a)} geometries (orange) · "
                     f"Source B: {len(features_b)} geometries (blue) · "
