@@ -42,4 +42,6 @@ def test_extremadura_regional_status_is_dated_and_caveated():
     assert lots["EXT N"].pixel_size_m == 0.25
     assert lots["EXT N"].maximum_current_available is True
     assert lots["EXT N"].status_checked_on == "2026-12-24"
+    assert lots["EXT N"].mosaic_created_on == "2026-02"
+    assert lots["EXT N"].dataset_metadata_url.startswith("https://datos.gob.es/")
     assert "exact MTN25 sheet" in lots["EXT N"].notes
