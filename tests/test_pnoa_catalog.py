@@ -46,7 +46,9 @@ def test_extremadura_regional_status_is_dated_and_caveated():
     assert lots["EXT N"].orthophoto_pixel_size_m == 0.25
     assert lots["EXT N"].flight_gsd_m == 0.35
     assert lots["EXT N"].flight_date == "2025-05-23"
+    assert lots["EXT N"].download_available_on == "2026-03-27"
     assert lots["EXT S"].flight_date == "2025-05-24"
+    assert lots["EXT S"].download_available_on == "2026-04-09"
     assert lots["EXT N"].maximum_current_available is True
     assert lots["EXT N"].status_checked_on == "2026-12-24"
     assert lots["EXT N"].mosaic_created_on == "2026-02"
