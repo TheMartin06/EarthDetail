@@ -98,14 +98,14 @@ def main() -> int:
 
     class MTN25Worker(QThread):
         finished_discovery = Signal(object, object)
-        def __init__(self, source, bounds, destination, parent=None):
+        def __init__(self, source, bounds, destination, layer=None, parent=None):
             super().__init__(parent)
-            self.source, self.bounds, self.destination = source, bounds, destination
+            self.source, self.bounds, self.destination, self.layer = source, bounds, destination, layer
         def run(self):
             try:
                 from earthdetail.mtn_grid import discover_mtn25_sheets
                 self.finished_discovery.emit(
-                    discover_mtn25_sheets(self.source, self.bounds, self.destination), None
+                    discover_mtn25_sheets(self.source, self.bounds, self.destination, layer=self.layer), None
                 )
             except (OSError, RuntimeError, ValueError) as exc:
                 self.finished_discovery.emit(None, str(exc))
@@ -1007,14 +1007,28 @@ def main() -> int:
                 return
             if self.mtn25_worker is not None and self.mtn25_worker.isRunning():
                 return
-            destination = (
+            default_output = (
                 _project_data_dir() / "data" / "processed" / "reference" /
                 zone.zone_id / f"{zone.zone_id}-mtn25-sheets.geojson"
             )
+            output, _ = QFileDialog.getSaveFileName(
+                self, "Save intersecting MTN25 sheets", str(default_output),
+                "GeoJSON (*.geojson)"
+            )
+            if not output:
+                return
+            layer, accepted = QInputDialog.getText(
+                self, "CNIG grid layer",
+                "Optional exact current MTN25 shapefile member name (leave blank for automatic selection):"
+            )
+            if not accepted:
+                return
             from earthdetail.area import BoundingBox
             self.mtn_grid_button.setEnabled(False)
             self.mtn_output.append("Intersecting official grid with saved project zone…")
-            self.mtn25_worker = MTN25Worker(source, BoundingBox(*zone.bounds), destination, self)
+            self.mtn25_worker = MTN25Worker(
+                source, BoundingBox(*zone.bounds), output, layer.strip() or None, self
+            )
             self.mtn25_worker.finished_discovery.connect(self.mtn25_discovery_finished)
             self.mtn25_worker.finished.connect(lambda: self.mtn_grid_button.setEnabled(True))
             self.mtn25_worker.start()
