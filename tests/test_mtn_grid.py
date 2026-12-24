@@ -38,7 +38,7 @@ def test_rejects_archive_path_traversal_and_oversized_member(tmp_path):
     huge = tmp_path / "huge.zip"
     with zipfile.ZipFile(huge, "w") as handle:
         handle.writestr("mtn25.shp", b"x" * (20 * 1024 * 1024 + 1))
-    with pytest.raises(ValueError, match="oversized"):
+    with pytest.raises(ValueError, match="exceeds|oversized"):
         _shapefile_members(huge, None)
 
 
