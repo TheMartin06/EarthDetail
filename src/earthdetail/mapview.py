@@ -336,7 +336,10 @@ class MapTab(QWidget):
         pnoa = QPushButton("Load PNOA background…")
         fit = QPushButton("Zoom to data")
         clear = QPushButton("Clear map")
-        for button in (open_geo, open_osm, pnoa, fit, clear):
+        save_pnoa = QPushButton("Save PNOA image + georeference…")
+        save_pnoa.setEnabled(False)
+        self.save_pnoa_button = save_pnoa
+        for button in (open_geo, open_osm, pnoa, save_pnoa, fit, clear):
             buttons.addWidget(button)
         layout.addLayout(buttons)
         self.layer_list = QListWidget()
@@ -356,10 +359,12 @@ class MapTab(QWidget):
         layout.addWidget(self.status)
         self.wms_worker = None
         self.wms_capabilities_worker = None
+        self._pnoa_result = None
         self.pending_wms_bbox = None
         open_geo.clicked.connect(lambda: self.add_local_file(False))
         open_osm.clicked.connect(lambda: self.add_local_file(True))
         pnoa.clicked.connect(self.load_pnoa_background)
+        save_pnoa.clicked.connect(self.save_pnoa_background)
         fit.clicked.connect(self.map.fit_data)
         clear.clicked.connect(self.clear)
         remove.clicked.connect(self.remove_selected_layer)
@@ -573,6 +578,8 @@ class MapTab(QWidget):
             QMessageBox.warning(self, "PNOA background", str(error))
             return
         try:
+            self._pnoa_result = result
+            self.save_pnoa_button.setEnabled(True)
             self.map.set_background_image(
                 result.image_bytes, result.bbox,
                 "Source: IGN / PNOA WMS · verify product-specific terms before reuse",
@@ -584,6 +591,37 @@ class MapTab(QWidget):
             )
         except ValueError as exc:
             QMessageBox.warning(self, "PNOA background", str(exc))
+
+    def save_pnoa_background(self):
+        if self._pnoa_result is None:
+            QMessageBox.information(self, "PNOA cache", "Load a PNOA background first.")
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save georeferenced PNOA image", "pnoa-background.png", "PNG image (*.png)"
+        )
+        if not path:
+            return
+        from earthdetail.pnoa_cache import save_wms_image
+        try:
+            result = save_wms_image(
+                self._pnoa_result, path,
+                endpoint="https://www.ign.es/wms-inspire/pnoa-ma",
+                attribution="Source: Instituto Geográfico Nacional (IGN) / PNOA",
+                licence="Consult current IGN/PNOA WMS service terms; this cache does not grant redistribution rights.",
+            )
+        except (OSError, RuntimeError, TypeError, ValueError) as exc:
+            QMessageBox.warning(self, "PNOA cache", str(exc))
+            return
+        png, world, manifest, digest = result
+        self.status.setText(
+            f"PNOA WMS cache saved: {png.name} · georeference: {world.name} · "
+            f"manifest: {manifest.name} · SHA-256: {digest}"
+        )
+        QMessageBox.information(
+            self, "PNOA cache saved",
+            f"Image: {png}\nWorld file: {world}\nManifest: {manifest}\n\n"
+            "This is a georeferenced WMS display image, not a full-resolution PNOA source download.",
+        )
 
     def clear(self):
         self.map.clear_layers()
