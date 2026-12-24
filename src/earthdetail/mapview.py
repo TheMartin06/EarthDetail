@@ -378,10 +378,10 @@ class MapTab(QWidget):
         self._loaded: dict[str, tuple[object, list]] = {}
         self._colors = ["#f0a35e", "#55a9d6", "#a9c77d", "#d78ac7", "#e6d36a", "#8db7e8"]
         layout = QVBoxLayout(self)
-        note = QLabel(
+        note = QLabel(tr(
             "Multi-source map workspace · add several local WGS84 datasets, toggle each layer "
             "independently and keep the original files unchanged."
-        )
+        ))
         note.setWordWrap(True)
         layout.addWidget(note)
         buttons = QHBoxLayout()
