@@ -37,3 +37,10 @@ The JSON report contains:
 - The comparator does not calculate accuracy, completeness, confidence or suitability for OSM import.
 
 No source is modified. No external service is contacted. The report is analysis output, not an OSM changeset. Markdown output is a presentation of the same comparison result; it does not change the matching rules.
+
+
+## Individual feature review
+
+The desktop Source comparison tab also builds a validated inventory of individual features from source A and source B after a successful comparison. Each row retains its source side, feature ID (or a generated display ID), geometry type and properties. Select a row and send it to the Candidate review queue, assigning it to a saved project zone.
+
+The queued item is still **proposed**. Its source label includes the comparison side and original filename. It is not automatically accepted, exported, uploaded to OSM or written back to either source. This is a deliberate bridge from source analysis to human review, not an automatic conflation or editing operation.
