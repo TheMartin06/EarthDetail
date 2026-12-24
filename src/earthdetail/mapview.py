@@ -177,14 +177,14 @@ class GeoMapView(QGraphicsView):
                     QBrush(QColor(color + "55")) if fill else QBrush(Qt.BrushStyle.NoBrush),
                 )
                 item.setOpacity(self._opacities.get(layer, 1.0))
-                item.setZValue(float(self._orders.get(layer, 0)))
+                item.setZValue(float(-self._orders.get(layer, 0)))
                 if geometry == "Point":
                     point_item = self.scene().addEllipse(
                         points[0].x()-3, points[0].y()-3, 6, 6,
                         QPen(QColor(color)), QBrush(QColor(color)),
                     )
                     point_item.setOpacity(self._opacities.get(layer, 1.0))
-                    point_item.setZValue(float(self._orders.get(layer, 0)))
+                    point_item.setZValue(float(-self._orders.get(layer, 0)))
         self.scene().setSceneRect(0, 0, width, height)
         self.fitInView(self.scene().sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
 
