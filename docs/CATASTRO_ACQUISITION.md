@@ -57,3 +57,23 @@ background worker so the interface remains responsive. The result area shows
 the local raw file, sidecar manifest, feature-member count and checksum.
 The desktop stores files under the local EarthDetail project data directory,
 inside `data/raw/catastro/<zone-id>/`.
+
+
+## Prepare a map layer
+
+After a raw acquisition has been downloaded, install the map conversion extra:
+
+```powershell
+pip install -e ".[catastro-map]"
+earthdetail catastro export-geojson data/raw/azabal-buildings.gml --output data/processed/azabal-buildings.geojson
+```
+
+Conversion requires the original sidecar manifest and verifies its SHA-256
+before reading the GML. The derivative inherits the source licence and
+attribution and gets its own checksum manifest. It refuses to guess a missing
+CRS or overwrite an existing output. The original GML is never modified.
+
+In the desktop app, choose the same saved zone and theme, then press
+**Prepare map layer**. The resulting GeoJSON path is shown in the source panel;
+add it as a layer in the Map viewer. GeoPandas/pyogrio are optional and are not
+yet bundled in the standalone Windows EXE.
