@@ -84,6 +84,8 @@ class GeoMapView(QGraphicsView):
             "roads": ("#e6e0d4", 2.0, False),
             "water": ("#55a9d6", 2.0, True),
             "other": ("#a9c77d", 1.4, False),
+        "source_a": ("#f0a35e", 2.2, False),
+        "source_b": ("#55a9d6", 2.2, False),
         }
         for layer, features in self._layers.items():
             if not self._visibility.get(layer, True):
@@ -120,6 +122,42 @@ def _classify(tags: dict[str, Any]) -> str:
     if "highway" in tags: return "roads"
     if "waterway" in tags or tags.get("natural") == "water": return "water"
     return "other"
+
+
+def geojson_overlay_features(payload: dict[str, Any]) -> list[tuple[str, list[tuple[float, float]]]]:
+    """Flatten drawable GeoJSON geometries for a source-comparison overlay."""
+    features: list[tuple[str, list[tuple[float, float]]]] = []
+
+    def walk(value):
+        if isinstance(value, list) and len(value) >= 2 and all(
+            isinstance(item, (int, float)) and not isinstance(item, bool) for item in value[:2]
+        ):
+            return [(float(value[0]), float(value[1]))]
+        if isinstance(value, list):
+            return [point for child in value for point in walk(child)]
+        return []
+
+    def add(geometry):
+        if not isinstance(geometry, dict):
+            return
+        kind = geometry.get("type")
+        if kind == "GeometryCollection":
+            for child in geometry.get("geometries", []):
+                add(child)
+            return
+        coords = walk(geometry.get("coordinates"))
+        if coords:
+            features.append((kind or "LineString", coords))
+
+    if payload.get("type") == "FeatureCollection":
+        for feature in payload.get("features", []):
+            if isinstance(feature, dict):
+                add(feature.get("geometry"))
+    elif payload.get("type") == "Feature":
+        add(payload.get("geometry"))
+    else:
+        add(payload)
+    return features
 
 
 def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tuple[float, float]]]]]:
