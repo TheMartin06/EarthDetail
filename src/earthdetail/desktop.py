@@ -924,6 +924,7 @@ def main() -> int:
                 self.refresh_zones()
                 self.zone_message.setText(f"Saved zone '{zone_id.strip()}'. Other zones were preserved.")
                 self.refresh_osm_zones()
+                self.refresh_catastro_zones()
             except (ValueError, OSError) as exc:
                 QMessageBox.warning(self, "Invalid zone", str(exc))
 
