@@ -139,6 +139,12 @@ def _parser() -> argparse.ArgumentParser:
     reconcile_run.add_argument("--namespace", required=True,
                                help="Explicit identifier namespace shared by both mappings; never guessed")
 
+    inventory = sub.add_parser("inventory", help="Build a read-only local dataset inventory for a saved project zone")
+    inventory.add_argument("--registry", type=Path, required=True, help="Path to zones.json")
+    inventory.add_argument("--zone", required=True, help="Existing project zone identifier")
+    inventory.add_argument("--data-dir", type=Path, required=True, help="Project data directory to scan")
+    inventory.add_argument("--output", type=Path, help="Optional new JSON report destination; never overwrites")
+
     review = sub.add_parser("review", help="Manage local human review of candidate features")
     review.add_argument("--queue", type=Path, required=True, help="Path to review-queue.json")
     review_sub = review.add_subparsers(dest="review_command", required=True)
@@ -385,6 +391,20 @@ def main() -> int:
                 "download_implemented": False,
                 "read_only": True,
             }, ensure_ascii=False, indent=2))
+        elif args.command == "inventory":
+            registry = ZoneRegistry(args.registry)
+            zone = next((item for item in registry.list() if item.zone_id == args.zone), None)
+            if zone is None:
+                raise ValueError(f"Unknown project zone: {args.zone}")
+            from earthdetail.zone_inventory import build_zone_inventory
+            result = build_zone_inventory(zone.zone_id, args.data_dir)
+            rendered = json.dumps(result, ensure_ascii=False, indent=2)
+            if args.output:
+                if args.output.exists():
+                    raise FileExistsError(f"Refusing to overwrite inventory report: {args.output}")
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                args.output.write_text(rendered + "\\n", encoding="utf-8")
+            print(rendered)
         elif args.command == "review":
             queue = ReviewQueue(args.queue)
             if args.review_command == "import":
