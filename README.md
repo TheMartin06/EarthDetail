@@ -39,7 +39,7 @@ See [docs/USER_GUIDE.md](docs/USER_GUIDE.md) for the desktop workflows. The exam
 Install the optional connector with `pip install -e ".[overture,dev,desktop]"`. Discover the current official release with `earthdetail overture latest`, then acquire one feature type for a bounded WGS84 area:
 
 ```powershell
-earthdetail overture download building --zone azabal --bounds -6.2,40.2,-6.1,40.3 --output data/raw/azabal-buildings.parquet
+earthdetail overture download building --zone azabal --bounds=-6.2,40.2,-6.1,40.3 --output data/raw/azabal-buildings.parquet
 ```
 
 The example bounds are illustrative and must be replaced with the exact saved area bounds. The connector uses the official Overture Python client, caps each bbox at 2 degrees per side, preserves the acquired extract as GeoParquet, refuses to overwrite an existing file, and writes a SHA-256 provenance manifest. Review Overture's product-specific licensing and attribution caveats before redistribution.
