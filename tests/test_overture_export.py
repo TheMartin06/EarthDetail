@@ -70,7 +70,9 @@ def test_export_rejects_missing_crs(tmp_path, monkeypatch):
     source.write_bytes(b"PAR1")
 
     class NoCrsFrame(FakeFrame):
-        crs = None
+        def __init__(self):
+            super().__init__()
+            self.crs = None
 
     monkeypatch.setitem(sys.modules, "geopandas", SimpleNamespace(read_parquet=lambda path: NoCrsFrame()))
     with pytest.raises(ValueError, match="no declared CRS"):
@@ -82,7 +84,9 @@ def test_export_rejects_feature_count_over_limit(tmp_path, monkeypatch):
     source.write_bytes(b"PAR1")
 
     class LargeFrame(FakeFrame):
-        rows = 3
+        def __init__(self):
+            super().__init__()
+            self.rows = 3
 
     monkeypatch.setitem(sys.modules, "geopandas", SimpleNamespace(read_parquet=lambda path: LargeFrame()))
     with pytest.raises(ValueError, match="contains 3 features"):
