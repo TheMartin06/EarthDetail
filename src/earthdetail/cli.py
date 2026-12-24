@@ -20,6 +20,7 @@ from earthdetail.catastro import inspect_catastro_wfs
 from earthdetail.catastro_download import download_catastro_gml
 from earthdetail.catastro_export import export_catastro_geojson
 from earthdetail.mtn_grid import discover_mtn25_sheets
+from earthdetail.pnoa_records import inspect_pnoa_record
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -95,6 +96,12 @@ def _parser() -> argparse.ArgumentParser:
 
     pnoa = sub.add_parser("pnoa", help="Discover PNOA products and MTN25 coverage")
     pnoa_sub = pnoa.add_subparsers(dest="pnoa_command", required=True)
+    pnoa_record = pnoa_sub.add_parser(
+        "inspect-record", help="Inspect metadata for one official CNIG PNOA file record"
+    )
+    pnoa_record.add_argument("--record-id", type=int, required=True, help="CNIG detailArchivo sec identifier")
+    pnoa_record.add_argument("--timeout", type=int, default=20)
+
     pnoa_sheets = pnoa_sub.add_parser(
         "sheets", help="Intersect the official CNIG MTN25 grid with a saved project zone"
     )
@@ -221,6 +228,23 @@ def main() -> int:
                 "features": count,
                 "sha256": digest,
                 "raw_source_preserved": True,
+            }, ensure_ascii=False, indent=2))
+        elif args.command == "pnoa" and args.pnoa_command == "inspect-record":
+            record = inspect_pnoa_record(args.record_id, timeout=args.timeout)
+            print(json.dumps({
+                "provider": "Centro Nacional de Información Geográfica (CNIG)",
+                "record_id": record.record_id,
+                "product": record.product,
+                "filename": record.filename,
+                "published_date": record.published_date,
+                "scale": record.scale,
+                "size_mb": record.size_mb,
+                "format": record.format,
+                "reference_system": record.reference_system,
+                "download_unit": record.download_unit,
+                "detail_url": record.detail_url,
+                "direct_download_url": record.direct_download_url,
+                "capability": "metadata_discovered",
             }, ensure_ascii=False, indent=2))
         elif args.command == "pnoa" and args.pnoa_command == "sheets":
             registry = ZoneRegistry(args.registry)
