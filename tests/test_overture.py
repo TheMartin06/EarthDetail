@@ -150,3 +150,17 @@ def test_download_overture_rejects_unknown_feature_type(tmp_path):
             zone_id="azabal",
             release=overture.OvertureRelease("2026-12-16.0"),
         )
+
+
+
+def test_download_overture_limits_geographic_area(tmp_path):
+    # A 0.2° square around Extremadura is roughly 370 km²: below the
+    # old 2° width/height caps, but too large for a local acquisition.
+    with pytest.raises(ValueError, match="100 km²"):
+        overture.download_overture(
+            "building",
+            BoundingBox(-6.3, 40.2, -6.1, 40.4),
+            tmp_path / "too-large.parquet",
+            zone_id="azabal",
+            release=overture.OvertureRelease("2026-12-16.0"),
+        )
