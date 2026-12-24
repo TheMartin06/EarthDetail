@@ -14,7 +14,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QPolygonF, QImage, QPi
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QGraphicsScene, QGraphicsView, QHBoxLayout,
     QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget, QInputDialog,
-    QListWidget, QListWidgetItem,
+    QListWidget, QListWidgetItem, QSlider,
 )
 
 
@@ -368,8 +368,24 @@ class MapTab(QWidget):
         refresh = QPushButton("Reload selected layer")
         layer_actions.addWidget(remove)
         layer_actions.addWidget(refresh)
+        move_up = QPushButton("Move up")
+        move_down = QPushButton("Move down")
+        move_up.clicked.connect(lambda: self.move_selected_layer(-1))
+        move_down.clicked.connect(lambda: self.move_selected_layer(1))
+        layer_actions.addWidget(move_up)
+        layer_actions.addWidget(move_down)
         layer_actions.addStretch(1)
         layout.addLayout(layer_actions)
+        opacity_row = QHBoxLayout()
+        opacity_row.addWidget(QLabel("Selected layer opacity:"))
+        self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self.opacity_slider.setRange(0, 100)
+        self.opacity_slider.setValue(100)
+        self.opacity_slider.valueChanged.connect(self.selected_layer_opacity_changed)
+        opacity_row.addWidget(self.opacity_slider, 1)
+        self.opacity_label = QLabel("100%")
+        opacity_row.addWidget(self.opacity_label)
+        layout.addLayout(opacity_row)
         layout.addWidget(self.map, 1)
         self.status = QLabel("No local dataset loaded.")
         self.status.setWordWrap(True)
@@ -387,6 +403,7 @@ class MapTab(QWidget):
         remove.clicked.connect(self.remove_selected_layer)
         refresh.clicked.connect(self.reload_selected_layer)
         self.layer_list.itemChanged.connect(self.layer_visibility_changed)
+        self.layer_list.currentItemChanged.connect(self.selected_layer_changed)
         self.refresh_layer_list()
         self.restore_project_layers()
 
@@ -476,6 +493,68 @@ class MapTab(QWidget):
             )
         except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
             QMessageBox.warning(self, "Could not add map layer", str(exc))
+
+    def selected_layer_changed(self, current, previous=None):
+        if current is None:
+            self.opacity_slider.blockSignals(True)
+            self.opacity_slider.setValue(100)
+            self.opacity_slider.blockSignals(False)
+            self.opacity_label.setText("100%")
+            return
+        layer_id = current.data(Qt.ItemDataRole.UserRole)
+        record = next((item for item in self.layer_registry.list() if item.layer_id == layer_id), None)
+        if record is None:
+            return
+        value = round(record.opacity * 100)
+        self.opacity_slider.blockSignals(True)
+        self.opacity_slider.setValue(value)
+        self.opacity_slider.blockSignals(False)
+        self.opacity_label.setText(f"{value}%")
+
+    def selected_layer_opacity_changed(self, value):
+        self.opacity_label.setText(f"{value}%")
+        item = self.layer_list.currentItem()
+        if item is None:
+            return
+        layer_id = item.data(Qt.ItemDataRole.UserRole)
+        try:
+            self.layer_registry.set_opacity(layer_id, value / 100)
+            if layer_id in self._loaded:
+                record = next(record for record in self.layer_registry.list() if record.layer_id == layer_id)
+                _, features = self._loaded[layer_id]
+                color = self._colors[sum(map(ord, layer_id)) % len(self._colors)]
+                self._loaded[layer_id] = (record, features)
+                self.map.set_layer(layer_id, features, color, opacity=record.opacity, order=record.order)
+                self.map.set_visibility(layer_id, record.visible)
+        except (OSError, ValueError, KeyError) as exc:
+            QMessageBox.warning(self, "Layer opacity", str(exc))
+
+    def move_selected_layer(self, direction):
+        item = self.layer_list.currentItem()
+        if item is None:
+            return
+        layer_id = item.data(Qt.ItemDataRole.UserRole)
+        try:
+            self.layer_registry.move(layer_id, direction)
+            records = self.layer_registry.list()
+            for record in records:
+                if record.layer_id not in self._loaded:
+                    continue
+                _, features = self._loaded[record.layer_id]
+                color = self._colors[sum(map(ord, record.layer_id)) % len(self._colors)]
+                self._loaded[record.layer_id] = (record, features)
+                self.map.set_layer(
+                    record.layer_id, features, color,
+                    opacity=record.opacity, order=record.order,
+                )
+                self.map.set_visibility(record.layer_id, record.visible)
+            self.refresh_layer_list()
+            for index in range(self.layer_list.count()):
+                if self.layer_list.item(index).data(Qt.ItemDataRole.UserRole) == layer_id:
+                    self.layer_list.setCurrentRow(index)
+                    break
+        except (OSError, ValueError, KeyError) as exc:
+            QMessageBox.warning(self, "Layer order", str(exc))
 
     def layer_visibility_changed(self, item):
         layer_id = item.data(Qt.ItemDataRole.UserRole)
