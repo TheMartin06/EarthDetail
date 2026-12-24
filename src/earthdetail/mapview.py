@@ -356,7 +356,7 @@ class MapTab(QWidget):
             self.status.setText(
                 f"PNOA WMS background · {result.layer} · "
                 f"{result.width}×{result.height} · {result.content_type} · "
-                "display image only; not a downloaded source dataset"
+                "Source: IGN / PNOA WMS · display image only; not a downloaded source dataset"
             )
         except ValueError as exc:
             QMessageBox.warning(self, "PNOA background", str(exc))
