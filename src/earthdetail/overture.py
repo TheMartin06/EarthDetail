@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import warnings
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -106,6 +107,7 @@ def download_overture(
 
     try:
         from overturemaps import record_batch_reader
+        from overturemaps.core import StacIndexWarning
         from overturemaps.writers import copy, get_writer
     except ImportError as exc:
         raise RuntimeError(
@@ -123,9 +125,14 @@ def download_overture(
 
     bbox = (bounds.west, bounds.south, bounds.east, bounds.north)
     try:
-        reader = record_batch_reader(
-            feature_type, bbox=bbox, release=selected_release.release_id, stac=True
-        )
+        # Do not let the official client silently fall back to scanning every
+        # file of a global feature type if its spatial STAC index is unavailable.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", StacIndexWarning)
+            reader = record_batch_reader(
+                feature_type, bbox=bbox, release=selected_release.release_id,
+                connect_timeout=15, request_timeout=120, stac=True,
+            )
         if reader is None:
             raise RuntimeError(
                 f"Overture returned no data reader for {feature_type} in this AOI."
@@ -146,7 +153,7 @@ def download_overture(
         dataset_id=f"overture-{zone_id}-{selected_release.release_id}-{feature_type}",
         provider="Overture Maps Foundation and contributing data sources",
         product=f"Overture {feature_type} extract, release {selected_release.release_id}",
-        source_url=STAC_CATALOG_URL,
+        source_url=f"https://stac.overturemaps.org/{selected_release.release_id}/catalog.json",
         licence=(
             "CDLA-Permissive-2.0 by default; source-specific exceptions may apply, "
             "including ODbL 1.0 for qualifying OpenStreetMap-derived database content. "
@@ -168,7 +175,11 @@ def download_overture(
         ),
     )
     manifest_path = target.with_name(target.name.removesuffix(".parquet") + ".manifest.json")
-    write_manifest(manifest, manifest_path)
+    try:
+        write_manifest(manifest, manifest_path)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
     return OvertureAcquisition(
         data_path=target,
         manifest_path=manifest_path,
