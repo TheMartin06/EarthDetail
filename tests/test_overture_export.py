@@ -63,7 +63,7 @@ def install_fake_geo(monkeypatch, frame):
             metadata=SimpleNamespace(num_rows=len(frame))
         )
     )
-    install_fake_geo(monkeypatch, frame)
+    monkeypatch.setitem(sys.modules, "geopandas", SimpleNamespace(read_parquet=lambda path: frame))
     monkeypatch.setitem(sys.modules, "pyarrow", SimpleNamespace(parquet=fake_parquet))
     monkeypatch.setitem(sys.modules, "pyarrow.parquet", fake_parquet)
 
@@ -73,7 +73,7 @@ def test_export_creates_derived_geojson_and_linked_manifest(tmp_path, monkeypatc
     source.write_bytes(b"PAR1 raw source")
     add_source_manifest(source)
     frame = FakeFrame()
-    monkeypatch.setitem(sys.modules, "geopandas", SimpleNamespace(read_parquet=lambda path: frame))
+    install_fake_geo(monkeypatch, frame)
 
     output, manifest_path, count, digest = export_overture_geojson(
         source, tmp_path / "processed" / "buildings.geojson"
