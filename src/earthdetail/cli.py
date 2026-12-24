@@ -19,6 +19,7 @@ from earthdetail.overture_export import export_overture_geojson
 from earthdetail.catastro import inspect_catastro_wfs
 from earthdetail.catastro_download import download_catastro_gml
 from earthdetail.catastro_export import export_catastro_geojson
+from earthdetail.mtn_grid import discover_mtn25_sheets
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -91,6 +92,17 @@ def _parser() -> argparse.ArgumentParser:
     overture_export.add_argument("source", type=Path, help="Existing raw .parquet acquisition")
     overture_export.add_argument("--output", type=Path, required=True,
                                  help="New .geojson destination in processed data; never overwrites")
+
+    pnoa = sub.add_parser("pnoa", help="Discover PNOA products and MTN25 coverage")
+    pnoa_sub = pnoa.add_subparsers(dest="pnoa_command", required=True)
+    pnoa_sheets = pnoa_sub.add_parser(
+        "sheets", help="Intersect the official CNIG MTN25 grid with a saved project zone"
+    )
+    pnoa_sheets.add_argument("--registry", type=Path, required=True, help="Path to zones.json")
+    pnoa_sheets.add_argument("--zone", required=True, help="Existing project zone identifier")
+    pnoa_sheets.add_argument("--grid", type=Path, required=True, help="Official CNIG CUADRICULAS.ZIP or extracted .shp")
+    pnoa_sheets.add_argument("--layer", help="Exact current MTN25 shapefile member when archive has multiple layers")
+    pnoa_sheets.add_argument("--output", type=Path, required=True, help="New GeoJSON output; never overwrites")
 
     catastro = sub.add_parser("catastro", help="Inspect official Catastro INSPIRE WFS metadata")
     catastro_sub = catastro.add_subparsers(dest="catastro_command", required=True)
@@ -209,6 +221,33 @@ def main() -> int:
                 "features": count,
                 "sha256": digest,
                 "raw_source_preserved": True,
+            }, ensure_ascii=False, indent=2))
+        elif args.command == "pnoa" and args.pnoa_command == "sheets":
+            registry = ZoneRegistry(args.registry)
+            zone = next((item for item in registry.list() if item.zone_id == args.zone), None)
+            if zone is None:
+                raise ValueError(f"Unknown project zone: {args.zone}")
+            result = discover_mtn25_sheets(
+                args.grid, BoundingBox(*zone.bounds), args.output, layer=args.layer,
+            )
+            print(json.dumps({
+                "provider": "Centro Nacional de Información Geográfica (CNIG)",
+                "zone": zone.zone_id,
+                "grid_source": str(result.source),
+                "intersecting_sheets": [
+                    {
+                        "source_layer": sheet.source_layer,
+                        "properties": sheet.properties,
+                        "bounds": list(sheet.bounds),
+                    }
+                    for sheet in result.sheets
+                ],
+                "count": len(result.sheets),
+                "geojson": str(result.output),
+                "manifest": str(result.manifest),
+                "sha256": result.sha256,
+                "source_preserved": True,
+                "download_links_resolved": False,
             }, ensure_ascii=False, indent=2))
         elif args.command == "catastro" and args.catastro_command == "download":
             registry = ZoneRegistry(args.registry)
