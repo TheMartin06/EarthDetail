@@ -91,6 +91,7 @@ service limits. Larger zones must currently be split manually. See
 - [Data policy](docs/DATA_POLICY.md)
 - [Dataset manifests](docs/MANIFESTS.md)
 - [Catastro acquisition](docs/CATASTRO_ACQUISITION.md)
+- [PNOA WMS cache](docs/PNOA_WMS_CACHE.md)
 - [Overture map export](docs/OVERTURE_MAP_EXPORT.md)
 - [Azabal pilot](docs/AZABAL_PILOT.md)
 - [Updates and installer](docs/UPDATES_AND_INSTALLER.md)
