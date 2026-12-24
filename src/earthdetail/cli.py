@@ -78,9 +78,9 @@ def _parser() -> argparse.ArgumentParser:
     overture_sub.add_parser("latest", help="Show the latest official Overture release from STAC")
     overture_download = overture_sub.add_parser("download", help="Acquire one feature type for a bounded AOI")
     overture_download.add_argument("feature_type")
-    overture_download.add_argument("--zone", required=True, help="Project zone identifier")
-    overture_download.add_argument("--bounds", required=True,
-                                   help="WGS84 west,south,east,north (maximum 2 degrees per side)")
+    overture_download.add_argument("--registry", type=Path, required=True,
+                                   help="Path to the project's zones.json registry")
+    overture_download.add_argument("--zone", required=True, help="Existing project zone identifier")
     overture_download.add_argument("--output", type=Path, required=True,
                                    help="New .parquet destination; existing files are never overwritten")
 
@@ -160,15 +160,13 @@ def main() -> int:
                 "capability": "discovered",
             }, ensure_ascii=False, indent=2))
         elif args.command == "overture" and args.overture_command == "download":
-            try:
-                coordinates = tuple(float(value.strip()) for value in args.bounds.split(","))
-            except ValueError as exc:
-                raise ValueError("--bounds must be four comma-separated numbers") from exc
-            if len(coordinates) != 4:
-                raise ValueError("--bounds must be west,south,east,north")
-            bounds = BoundingBox(*coordinates)
+            registry = ZoneRegistry(args.registry)
+            zone = next((item for item in registry.list() if item.zone_id == args.zone), None)
+            if zone is None:
+                raise ValueError(f"Unknown project zone: {args.zone}")
+            bounds = BoundingBox(*zone.bounds)
             result = download_overture(
-                args.feature_type, bounds, args.output, zone_id=args.zone
+                args.feature_type, bounds, args.output, zone_id=zone.zone_id
             )
             print(json.dumps({
                 "data": str(result.data_path),
