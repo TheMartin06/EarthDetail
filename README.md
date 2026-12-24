@@ -26,6 +26,7 @@ pip install -e ".[dev,desktop]"
 pytest
 earthdetail validate data/examples/azabal-buildings.geojson --report validation.md
 earthdetail compare source-a.geojson source-b.geojson --report comparison.json
+earthdetail compare source-a.geojson source-b.geojson --format markdown --report comparison.md
 earthdetail hash data/examples/azabal-buildings.geojson
 earthdetail zones --registry .\earthdetail-project\zones.json add azabal-core Azabal -6.32 40.28 -6.28 40.32
 earthdetail zones --registry .\earthdetail-project\zones.json list
