@@ -603,7 +603,7 @@ class MapTab(QWidget):
             if not source.is_file():
                 QMessageBox.warning(
                     self, tr("Source details"),
-                    f"Archivo de origen no disponible:\\n{source}"
+                    f"Archivo de origen no disponible:\n{source}"
                 )
                 return
             import hashlib
@@ -613,16 +613,16 @@ class MapTab(QWidget):
                     digest.update(chunk)
             stat = source.stat()
             details = (
-                f"Nombre: {record.name}\\n"
-                f"Tipo de fuente: {record.source_type}\\n"
-                f"Archivo: {source}\\n"
-                f"Tamaño: {stat.st_size:,} bytes\\n"
-                f"Última modificación: {stat.st_mtime:.0f} (Unix)\\n"
-                f"SHA-256: {digest.hexdigest()}\\n"
-                f"Visible: {'Sí' if record.visible else 'No'}\\n"
-                f"Opacidad: {record.opacity:.0%}\\n"
-                f"Orden: {record.order}\\n"
-                f"Metadatos de la capa: {json.dumps(record.metadata, ensure_ascii=False, indent=2)}\\n\\n"
+                f"Nombre: {record.name}\n"
+                f"Tipo de fuente: {record.source_type}\n"
+                f"Archivo: {source}\n"
+                f"Tamaño: {stat.st_size:,} bytes\n"
+                f"Última modificación: {stat.st_mtime:.0f} (Unix)\n"
+                f"SHA-256: {digest.hexdigest()}\n"
+                f"Visible: {'Sí' if record.visible else 'No'}\n"
+                f"Opacidad: {record.opacity:.0%}\n"
+                f"Orden: {record.order}\n"
+                f"Metadatos de la capa: {json.dumps(record.metadata, ensure_ascii=False, indent=2)}\n\n"
                 "La huella SHA-256 identifica el archivo actual. No sustituye a la licencia ni al manifiesto de procedencia."
             )
             QMessageBox.information(self, tr("Source details"), details)
