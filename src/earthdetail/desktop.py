@@ -908,15 +908,15 @@ def main() -> int:
                 return
             self.last_osm_result = result
             summary = (
-                f"Zone: {zone.name} ({zone.zone_id})\n"
-                f"Overpass data timestamp: {result.osm_base_timestamp or 'not supplied'}\n"
-                f"Elements: {result.element_count}\n"
-                f"Buildings: {result.buildings}\n"
-                f"Roads: {result.roads}\n"
-                f"Paths: {result.paths}\n"
-                f"Water features: {result.water_features}\n\n"
-                "This is an inventory snapshot, not a completeness or accuracy score. "
-                "Nothing has been uploaded to OSM."
+                f"Zona: {zone.name} ({zone.zone_id})\n"
+                f"Fecha de los datos OSM: {result.osm_base_timestamp or 'no indicada'}\n"
+                f"Elementos: {result.element_count}\n"
+                f"Edificios: {result.buildings}\n"
+                f"Carreteras: {result.roads}\n"
+                f"Caminos y senderos: {result.paths}\n"
+                f"Elementos de agua: {result.water_features}\n\n"
+                "Este resumen es un inventario, no una puntuación de integridad o precisión. "
+                "No se ha subido ni modificado nada en OpenStreetMap."
             )
             self.osm_output.setPlainText(summary)
             answer = QMessageBox.question(
