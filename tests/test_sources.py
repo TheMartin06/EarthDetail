@@ -28,3 +28,9 @@ def test_unknown_source_raises_key_error():
 def test_blank_region_is_rejected():
     with pytest.raises(ValueError, match="region"):
         list_sources(region=" ")
+
+def test_overture_is_registered_as_global_source():
+    source = get_source("overture")
+    assert source.global_or_regional == "global"
+    assert source.automated_discovery is True
+    assert AccessMode.CATALOGUE in source.access_modes
