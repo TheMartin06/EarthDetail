@@ -61,10 +61,12 @@ Implemented:
 - Dated regional status snapshot for Extremadura.
 - PNOA WMS/WMTS capability inspection and bounded WMS image preview/cache.
 
-Not yet implemented:
-- Automatic MTN25 sheet intersection is implemented when the official CNIG 2025 grid archive is supplied; exact per-tile product metadata discovery remains pending.
+Implemented groundwork:
+- Automatic MTN25 sheet intersection is implemented when the official CNIG 2025 grid archive is supplied.
+- Individual CNIG PNOA file records can now be inspected by their official record identifier to read filename, date, format, size, scale, CRS and download unit. This is metadata-only; it does not resolve a tile automatically.
 - Direct automated COG download with resumable transfer and licence confirmation.
-- Automated reading of the CNIG catalogue's changing file inventory.
+- Automatic matching between an MTN25 sheet and the correct current CNIG file record.
+- Automated reading of the CNIG catalogue's changing file inventory and stable direct-download URLs.
 
 Until the exact CNIG per-file records and download URLs are resolved, the application labels the PNOA product pages as search/catalogue access, not as a working direct-download connector. The
 regional status snapshot is dated and should be refreshed from the official
