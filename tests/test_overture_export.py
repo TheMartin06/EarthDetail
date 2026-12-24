@@ -56,6 +56,18 @@ class FakeFrame:
         }), encoding="utf-8")
 
 
+
+def install_fake_geo(monkeypatch, frame):
+    fake_parquet = SimpleNamespace(
+        ParquetFile=lambda path: SimpleNamespace(
+            metadata=SimpleNamespace(num_rows=len(frame))
+        )
+    )
+    install_fake_geo(monkeypatch, frame)
+    monkeypatch.setitem(sys.modules, "pyarrow", SimpleNamespace(parquet=fake_parquet))
+    monkeypatch.setitem(sys.modules, "pyarrow.parquet", fake_parquet)
+
+
 def test_export_creates_derived_geojson_and_linked_manifest(tmp_path, monkeypatch):
     source = tmp_path / "source.parquet"
     source.write_bytes(b"PAR1 raw source")
@@ -98,7 +110,7 @@ def test_export_rejects_missing_crs(tmp_path, monkeypatch):
             super().__init__()
             self.crs = None
 
-    monkeypatch.setitem(sys.modules, "geopandas", SimpleNamespace(read_parquet=lambda path: NoCrsFrame()))
+    install_fake_geo(monkeypatch, NoCrsFrame())
     with pytest.raises(ValueError, match="no declared CRS"):
         export_overture_geojson(source, tmp_path / "out.geojson")
 
@@ -113,7 +125,7 @@ def test_export_rejects_feature_count_over_limit(tmp_path, monkeypatch):
             super().__init__()
             self.rows = 3
 
-    monkeypatch.setitem(sys.modules, "geopandas", SimpleNamespace(read_parquet=lambda path: LargeFrame()))
+    install_fake_geo(monkeypatch, LargeFrame())
     with pytest.raises(ValueError, match="contains 3 features"):
         export_overture_geojson(source, tmp_path / "out.geojson", max_features=2)
 
