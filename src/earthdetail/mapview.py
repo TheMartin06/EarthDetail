@@ -260,6 +260,18 @@ def _geojson_features(payload: dict[str, Any]):
     return result
 
 
+class WMSCapabilitiesWorker(QThread):
+    finished_capabilities = Signal(object, object)
+
+    def run(self):
+        try:
+            from earthdetail.wms import PNOA_MAXIMUM_CURRENT_WMS, inspect_wms
+            result = inspect_wms(PNOA_MAXIMUM_CURRENT_WMS, timeout=25)
+            self.finished_capabilities.emit(result, None)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.finished_capabilities.emit(None, str(exc))
+
+
 class WMSBackgroundWorker(QThread):
     finished_image = Signal(object, object)
 
@@ -309,6 +321,8 @@ class MapTab(QWidget):
         self.status = QLabel("No local dataset loaded.")
         layout.addWidget(self.status)
         self.wms_worker = None
+        self.wms_capabilities_worker = None
+        self.pending_wms_bbox = None
         open_geo.clicked.connect(self.open_geojson)
         pnoa.clicked.connect(self.load_pnoa_background)
         open_osm.clicked.connect(self.open_osm)
@@ -316,12 +330,6 @@ class MapTab(QWidget):
         clear.clicked.connect(self.clear)
 
     def load_pnoa_background(self):
-        layer, ok = QInputDialog.getText(
-            self, "PNOA background layer", "WMS layer name:",
-            text="OI.OrthoimageCoverage",
-        )
-        if not ok or not layer.strip():
-            return
         values = None
         if self.zone_registry is not None:
             try:
@@ -356,8 +364,34 @@ class MapTab(QWidget):
             except ValueError as exc:
                 QMessageBox.warning(self, "PNOA background", str(exc))
                 return
-        self.status.setText("Requesting PNOA WMS image in the background…")
-        self.wms_worker = WMSBackgroundWorker(layer.strip(), values, self)
+        self.pending_wms_bbox = values
+        self.status.setText("Inspecting PNOA WMS layers…")
+        self.wms_capabilities_worker = WMSCapabilitiesWorker(self)
+        self.wms_capabilities_worker.finished_capabilities.connect(
+            self.pnoa_capabilities_finished
+        )
+        self.wms_capabilities_worker.start()
+
+    def pnoa_capabilities_finished(self, capabilities, error):
+        if error:
+            self.status.setText("PNOA WMS layer inspection failed.")
+            QMessageBox.warning(self, "PNOA background", str(error))
+            return
+        layers = [f"{layer.title or layer.name} ({layer.name})" for layer in capabilities.layers]
+        if not layers:
+            self.status.setText("PNOA WMS advertised no named layers.")
+            QMessageBox.information(self, "PNOA background", "No named WMS layers were advertised.")
+            return
+        selected, ok = QInputDialog.getItem(
+            self, "PNOA background layer", "Choose an advertised WMS layer:",
+            layers, 0, False,
+        )
+        if not ok:
+            self.status.setText("PNOA background request cancelled.")
+            return
+        layer_name = capabilities.layers[layers.index(selected)].name
+        self.status.setText(f"Requesting PNOA layer {layer_name} in the background…")
+        self.wms_worker = WMSBackgroundWorker(layer_name, self.pending_wms_bbox, self)
         self.wms_worker.finished_image.connect(self.pnoa_background_finished)
         self.wms_worker.start()
 
