@@ -13,6 +13,7 @@ from earthdetail.comparison_report import render_comparison_report
 from earthdetail.mapview import GeoMapView, MapTab, geojson_overlay_features
 from earthdetail.report import render_report
 from earthdetail.review import ReviewQueue
+from earthdetail.manifest import read_manifest, sha256_file, verify_source
 from earthdetail.osm import OSMDiscovery, discover_osm
 from earthdetail.snapshot import save_osm_snapshot
 from earthdetail.wms import (
@@ -357,10 +358,25 @@ def main() -> int:
             zone = zones[zone_names.index(selected)]
             item = self.comparison_inventory[row]
             source_path = self.compare_left if item["side"] == "A" else self.compare_right
-            source_label = f"comparison-{item['side']}:{Path(source_path).name}"
+            source_file = Path(source_path).resolve()
+            source_label = f"comparison-{item['side']}:{source_file.name}"
             try:
+                source_metadata = {
+                    "source_side": item["side"],
+                    "source_file": str(source_file),
+                    "source_sha256": sha256_file(source_file),
+                    "manifest_file": None,
+                    "manifest": None,
+                }
+                # Sidecar convention: dataset.geojson -> dataset.manifest.json.
+                manifest_path = source_file.with_suffix(".manifest.json")
+                if manifest_path.is_file():
+                    manifest = read_manifest(manifest_path)
+                    verify_source(manifest, source_file)
+                    source_metadata["manifest_file"] = str(manifest_path)
+                    source_metadata["manifest"] = manifest.to_dict()
                 candidate = self.review_queue.import_feature(
-                    item["feature"], zone.zone_id, source_label
+                    item["feature"], zone.zone_id, source_label, source_metadata
                 )
             except (OSError, ValueError) as exc:
                 QMessageBox.warning(self, "Candidate review", str(exc))
