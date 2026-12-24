@@ -2,13 +2,15 @@
 
 Independent, evidence-backed geospatial QA and enrichment toolkit for preparing reviewed data for BeamNG.Earth and other mapping workflows.
 
-**Current development version:** 0.2.0. EarthDetail now includes cumulative project zones, bounded read-only OpenStreetMap discovery, local OSM snapshots with SHA-256 provenance manifests, official PNOA WMS capabilities inspection, GeoJSON QA, a local vector map viewer, and a persistent human-review queue for candidate GeoJSON features. The CLI and desktop app offer a conservative comparison of two WGS84 GeoJSON datasets, separating exact geometry matches, possible bounding-box correspondences and unmatched features. The desktop comparison view can also display both sources as a simplified orange/blue map overlay.
+**Current development version:** 0.3.0. EarthDetail now provides a multi-source local map workspace with bounded PNOA WMS imagery, persistent independent vector layers, read-only OSM discovery and snapshots, GeoJSON validation, cross-source comparison, feature-level inspection and a provenance-aware human-review queue.
 
-The review queue supports deduplicated imports, explicit accept/reject decisions with an audit history, and local export of accepted candidates only. Comparison reports can be saved as JSON or Markdown; the map overlay is a visual screening aid, not a feature-by-feature selection tool and does not prove equivalence. Nothing uploads to OSM or modifies BeamNG.Earth. Geometry editing, PNOA imagery/LiDAR downloads and national dataset connectors remain future work.
+The desktop comparison workflow produces readable reports, overlays source A and B on the map, lists individual features and lets a reviewer highlight and transfer a selected feature into the review queue. Candidate provenance includes the source file path, SHA-256 and verified sidecar manifest metadata when available. The map can keep multiple local GeoJSON and saved OSM JSON layers visible independently.
+
+**Important boundaries:** PNOA is currently a bounded WMS display image, not a raw orthophoto download. LiDAR, Catastro, BTN and SIGPAC acquisition connectors are not yet implemented. The map is read-only and expects WGS84/EPSG:4326 vector coordinates. Possible spatial matches require human verification. EarthDetail does not automatically upload edits to OSM or modify BeamNG.Earth.
 
 ## Download and updates
 
-The intended normal-user distribution is a single Windows executable named `EarthDetail-Windows-x64.exe`. Download it from the Assets section of the latest GitHub Release and double-click it; no Python installation or ZIP extraction should be needed.
+The normal Windows distribution is a single executable named `EarthDetail-Windows-x64.exe`. Download it from the Assets section of the [latest GitHub Release](https://github.com/TheMartin06/EarthDetail/releases/latest) and run it; no Python installation or ZIP extraction should be needed.
 
 The desktop app includes a Check for updates action. It checks the latest stable GitHub Release, downloads the executable, verifies its size and SHA-256 against GitHub's published digest, and stages it safely. Close and reopen EarthDetail using the same shortcut to start the new version. See [docs/UPDATES_AND_INSTALLER.md](docs/UPDATES_AND_INSTALLER.md).
 
@@ -25,18 +27,12 @@ python -m pip install --upgrade pip
 pip install -e ".[dev,desktop]"
 pytest
 earthdetail validate data/examples/azabal-buildings.geojson --report validation.md
-earthdetail compare source-a.geojson source-b.geojson --report comparison.json
 earthdetail compare source-a.geojson source-b.geojson --format markdown --report comparison.md
-earthdetail hash data/examples/azabal-buildings.geojson
-earthdetail zones --registry .\earthdetail-project\zones.json add azabal-core Azabal -6.32 40.28 -6.28 40.32
-earthdetail zones --registry .\earthdetail-project\zones.json list
-earthdetail osm inspect -6.32 40.28 -6.28 40.32
-earthdetail review --queue .\earthdetail-project\review-queue.json import candidates.geojson --zone azabal-core --source manual-review
 earthdetail review --queue .\earthdetail-project\review-queue.json list
 earthdetail-desktop
 ```
 
-See [docs/REVIEW_WORKFLOW.md](docs/REVIEW_WORKFLOW.md) for the full review commands and decision/export rules. The example dataset is synthetic and does not represent real buildings.
+See [docs/USER_GUIDE.md](docs/USER_GUIDE.md) for the desktop workflows. The example dataset is synthetic and does not represent real buildings.
 
 ## Principles
 
@@ -60,6 +56,7 @@ See [docs/REVIEW_WORKFLOW.md](docs/REVIEW_WORKFLOW.md) for the full review comma
 - [Desktop user guide](docs/USER_GUIDE.md)
 - [Candidate review workflow](docs/REVIEW_WORKFLOW.md)
 - [Cross-source comparison](docs/CROSS_SOURCE_COMPARISON.md)
+- [Map layer model](docs/MAP_LAYER_MODEL.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Automatic acquisition design](docs/AUTOMATIC_ACQUISITION.md)
 - [OSM discovery](docs/OSM_DISCOVERY.md)
