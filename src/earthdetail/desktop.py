@@ -31,6 +31,8 @@ from earthdetail.updater import (
 )
 from earthdetail.zones import ZoneRecord, ZoneRegistry
 from earthdetail.mtn_grid import discover_mtn25_sheets
+from earthdetail.i18n import tr
+from earthdetail.osm import format_osm_error
 
 
 def _project_data_dir() -> Path:
@@ -182,13 +184,13 @@ def main() -> int:
             self.last_osm_result: OSMDiscovery | None = None
 
             tabs = QTabWidget()
-            tabs.addTab(self._build_validation_tab(), "GeoJSON QA")
-            tabs.addTab(self._build_zones_tab(), "Project zones")
-            tabs.addTab(self._build_sources_tab(), "Source catalogue")
-            tabs.addTab(self._build_osm_tab(), "OSM discovery")
-            tabs.addTab(MapTab(zone_registry=self.registry), "Map viewer")
-            tabs.addTab(self._build_review_tab(), "Candidate review")
-            tabs.addTab(self._build_compare_tab(), "Source comparison")
+            tabs.addTab(self._build_validation_tab(), tr("GeoJSON QA"))
+            tabs.addTab(self._build_zones_tab(), tr("Project zones"))
+            tabs.addTab(self._build_sources_tab(), tr("Source catalogue"))
+            tabs.addTab(self._build_osm_tab(), tr("OSM discovery"))
+            tabs.addTab(MapTab(zone_registry=self.registry), tr("Map viewer"))
+            tabs.addTab(self._build_review_tab(), tr("Candidate review"))
+            tabs.addTab(self._build_compare_tab(), tr("Source comparison"))
             self.setCentralWidget(tabs)
             if getattr(sys, "frozen", False):
                 QTimer.singleShot(1800, self.check_updates_automatically)
@@ -196,13 +198,13 @@ def main() -> int:
         def _build_validation_tab(self) -> QWidget:
             page = QWidget()
             layout = QVBoxLayout(page)
-            self.status = QLabel("Choose a GeoJSON file for local, read-only validation.")
+            self.status = QLabel(tr("Choose a GeoJSON file for local, read-only validation."))
             self.output = QTextEdit()
             self.output.setReadOnly(True)
-            choose = QPushButton("Choose GeoJSON…")
-            run = QPushButton("Validate selected file")
-            save = QPushButton("Save report…")
-            self.update_button = QPushButton("Check for updates")
+            choose = QPushButton(tr("Choose GeoJSON…"))
+            run = QPushButton(tr("Validate selected file"))
+            save = QPushButton(tr("Save report…"))
+            self.update_button = QPushButton(tr("Check for updates"))
             choose.clicked.connect(self.choose_file)
             run.clicked.connect(self.validate_file)
             save.clicked.connect(self.save_report)
@@ -834,14 +836,13 @@ def main() -> int:
             page = QWidget()
             layout = QVBoxLayout(page)
             note = QLabel(
-                "Read-only Overpass query for a saved project zone. This checks OSM content only; "
-                "it does not establish completeness or check PNOA / Catastro coverage."
+                tr("Read-only Overpass query for a saved project zone. This checks OSM content only; it does not establish completeness or check PNOA / Catastro coverage.")
             )
             note.setWordWrap(True)
             layout.addWidget(note)
             self.osm_zone = QComboBox()
             layout.addWidget(self.osm_zone)
-            self.osm_run_button = QPushButton("Query selected zone")
+            self.osm_run_button = QPushButton(tr("Query selected zone"))
             self.osm_run_button.clicked.connect(self.run_osm_query)
             layout.addWidget(self.osm_run_button)
             self.osm_output = QTextEdit()
@@ -863,12 +864,12 @@ def main() -> int:
         def run_osm_query(self) -> None:
             zone = self.osm_zone.currentData()
             if zone is None:
-                QMessageBox.information(self, "OSM discovery", "Add a project zone first.")
+                QMessageBox.information(self, tr("OSM discovery"), tr("Add a project zone first."))
                 return
             if self.osm_worker is not None and self.osm_worker.isRunning():
                 return
             self.osm_run_button.setEnabled(False)
-            self.osm_output.setPlainText("Querying the public Overpass service…")
+            self.osm_output.setPlainText(tr("Querying the public Overpass service…"))
             self.osm_worker = OSMWorker(zone.bounds, self)
             self.osm_worker.finished_discovery.connect(
                 lambda result, error, selected=zone: self.osm_query_finished(selected, result, error)
@@ -879,7 +880,7 @@ def main() -> int:
         def osm_query_finished(self, zone, result: object, error: object) -> None:
             if error:
                 self.osm_output.setPlainText(
-                    f"Query failed: {error}\n\nNo data was saved. You can retry later."
+                    format_osm_error(error)
                 )
                 return
             self.last_osm_result = result
@@ -896,8 +897,8 @@ def main() -> int:
             )
             self.osm_output.setPlainText(summary)
             answer = QMessageBox.question(
-                self, "Save OSM snapshot?",
-                "Save this raw read-only response and its provenance manifest in the local project?",
+                self, tr("Save OSM snapshot?"),
+                tr("Save this raw read-only response and its provenance manifest in the local project?"),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.Yes,
             )
@@ -909,7 +910,7 @@ def main() -> int:
                     )
                     self.osm_output.append(f"\nSaved snapshot: {source}\nManifest: {manifest}")
                 except (OSError, ValueError) as exc:
-                    QMessageBox.warning(self, "Could not save snapshot", str(exc))
+                    QMessageBox.warning(self, tr("Could not save snapshot"), str(exc))
 
         def run_wms_inspection(self, endpoint: str) -> None:
             if self.wms_worker is not None and self.wms_worker.isRunning():
