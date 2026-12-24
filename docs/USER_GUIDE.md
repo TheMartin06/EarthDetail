@@ -76,7 +76,7 @@ The comparator uses geometry fingerprints and bounding-box screening, not full t
 
 ## 9. Candidate review queue
 
-The Candidate review tab provides the graphical queue workflow. You can import a complete GeoJSON FeatureCollection, assign it to a saved project zone and enter a source label, or send one selected feature from the Source comparison inventory directly into the queue. Select candidates and accept or reject them only after inspection. The queue is stored locally in the project folder. This is a review interface, not yet a graphical digitising or vertex-editing tool. The same operations are also available through the CLI:
+The Candidate review tab provides the graphical queue workflow. You can import a complete GeoJSON FeatureCollection, assign it to a saved project zone and enter a source label, or send one selected feature from the Source comparison inventory directly into the queue. Select candidates and accept or reject them only after inspection. The queue is stored locally in the project folder. Open a candidate's details to inspect its retained source path, SHA-256 and manifest metadata alongside its geometry and review history. This is a review interface, not yet a graphical digitising or vertex-editing tool. The same operations are also available through the CLI:
 
 ```powershell
 earthdetail review --queue .\earthdetail-project\review-queue.json import candidates.geojson --zone azabal-core --source pnoa-manual-digitising
