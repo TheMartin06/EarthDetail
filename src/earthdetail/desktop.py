@@ -354,7 +354,7 @@ def main() -> int:
                     lines.extend(["", "ARCHIVOS NO PROCESADOS:"])
                     lines.extend(f"• {item['path']}: {item['reason']}" for item in result["skipped"])
                 lines.extend(["", "Aviso: inventario local; no demuestra cobertura ni integridad temática de la zona."])
-                self.inventory_output.setPlainText("\\n".join(lines))
+                self.inventory_output.setPlainText("\n".join(lines))
             except (OSError, ValueError) as exc:
                 QMessageBox.warning(self, "No se pudo generar el inventario", str(exc))
 
