@@ -95,3 +95,38 @@ def get_product(product_id: str) -> PNOAProduct:
         if product.product_id == product_id:
             return product
     raise KeyError(f"Unknown PNOA product: {product_id}")
+
+
+@dataclass(frozen=True, slots=True)
+class PNOALotStatus:
+    """Published regional project status; not a precise AOI/tile coverage polygon."""
+    lot_id: str
+    region: str
+    flight_year: int
+    pixel_size_m: float
+    maximum_current_available: bool
+    source_url: str
+    status_checked_on: str
+    notes: str
+
+
+# Snapshot of the official PNOA project-status table consulted on 2026-12-24.
+# Extremadura is split into north/south lots; this does not prove which MTN25
+# sheet or exact pixel footprint covers a particular village/property.
+REGIONAL_STATUS_SNAPSHOT: tuple[PNOALotStatus, ...] = (
+    PNOALotStatus(
+        "EXT N", "Extremadura norte", 2025, 0.25, True,
+        STATUS_PAGE, "2026-12-24",
+        "Maximum-current mosaic is listed as available; confirm the exact MTN25 sheet and acquisition metadata.",
+    ),
+    PNOALotStatus(
+        "EXT S", "Extremadura sur", 2025, 0.25, True,
+        STATUS_PAGE, "2026-12-24",
+        "Maximum-current mosaic is listed as available; confirm the exact MTN25 sheet and acquisition metadata.",
+    ),
+)
+
+
+def list_regional_status() -> tuple[PNOALotStatus, ...]:
+    """Return the dated regional status snapshot with its exact scope caveat."""
+    return REGIONAL_STATUS_SNAPSHOT
