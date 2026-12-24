@@ -27,8 +27,9 @@ a bounded WMS image response rather than a full-resolution source download.
 
 ## Current limitations
 
-The renderer is intended for local pilot-scale work, not yet a high-performance
-global GIS. It flattens multipart geometry for display and does not yet expose
-full attribute tables, per-feature styling, raster tile pyramids, or a spatial
-index. The Overture and Catastro connectors currently prepare map-ready
+The renderer aggregates geometry into one graphics item per layer to reduce
+Qt scene overhead for dense buildings and roads. It is still intended for local
+pilot-scale work, not a high-performance global GIS. It flattens multipart
+geometry for display and does not yet expose full attribute tables, per-feature
+styling, raster tile pyramids, or a spatial index. The Overture and Catastro connectors currently prepare map-ready
 GeoJSON derivatives which can be added as independent layers.
