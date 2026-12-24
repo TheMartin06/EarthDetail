@@ -6,7 +6,7 @@ Independent, evidence-backed geospatial QA and enrichment toolkit for preparing 
 
 The desktop comparison workflow produces readable reports, overlays source A and B on the map, lists individual features and lets a reviewer highlight and transfer a selected feature into the review queue. Candidate provenance includes the source file path, SHA-256 and verified sidecar manifest metadata when available. The map can keep multiple local GeoJSON and saved OSM JSON layers visible independently. It can also prepare an acquired Overture GeoParquet extract as a provenance-verified GeoJSON derivative in a background worker and load it as a new independent layer; the raw file remains unchanged.
 
-**Important boundaries:** PNOA has a product catalogue, dated regional status snapshot, bounded WMS display images and an optional workflow to intersect official CNIG MTN25 grid polygons with a saved zone. Automatic CNIG file-record resolution and direct COG downloads are not yet implemented. LiDAR, BTN and SIGPAC acquisition connectors are not yet implemented. Catastro supports bounded raw GML acquisition and provenance-verified GeoJSON map conversion for saved project zones (conversion dependencies remain optional). The map is read-only and expects WGS84/EPSG:4326 vector coordinates. Possible spatial matches require human verification. EarthDetail does not automatically upload edits to OSM or modify BeamNG.Earth.
+**Important boundaries:** PNOA has a product catalogue, dated regional status snapshot, bounded WMS display images, MTN25 grid intersection and read-only inspection of individual CNIG file records. Automatic matching of a grid sheet to the CNIG spatial-search result and direct COG downloads are not yet implemented. LiDAR, BTN and SIGPAC acquisition connectors are not yet implemented. Catastro supports bounded raw GML acquisition and provenance-verified GeoJSON map conversion for saved project zones (conversion dependencies remain optional). The map is read-only and expects WGS84/EPSG:4326 vector coordinates. Possible spatial matches require human verification. EarthDetail does not automatically upload edits to OSM or modify BeamNG.Earth.
 
 ## Download and updates
 
@@ -94,6 +94,7 @@ service limits. Larger zones must currently be split manually. See
 - [PNOA WMS cache](docs/PNOA_WMS_CACHE.md)
 - [PNOA product catalogue and coverage](docs/PNOA_PRODUCT_CATALOGUE.md)
 - [Official MTN25 sheet discovery](docs/MTN25_SHEET_DISCOVERY.md)
+- [CNIG PNOA file-record inspection](docs/PNOA_FILE_RECORDS.md)
 - [Map workspace and layer controls](docs/MAP_WORKSPACE.md)
 - [Overture map export](docs/OVERTURE_MAP_EXPORT.md)
 - [Azabal pilot](docs/AZABAL_PILOT.md)
