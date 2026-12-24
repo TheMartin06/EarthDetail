@@ -13,6 +13,8 @@ from earthdetail.osm import DEFAULT_ENDPOINT, discover_osm
 from earthdetail.report import render_report
 from earthdetail.review import ReviewQueue
 from earthdetail.zones import ZoneRecord, ZoneRegistry
+from earthdetail.area import BoundingBox
+from earthdetail.overture import discover_latest_release, download_overture
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -71,6 +73,17 @@ def _parser() -> argparse.ArgumentParser:
     inspect.add_argument("north", type=float)
     inspect.add_argument("--endpoint", default=DEFAULT_ENDPOINT)
     inspect.add_argument("--timeout", type=int, default=45)
+    overture = sub.add_parser("overture", help="Discover and acquire Overture Maps data")
+    overture_sub = overture.add_subparsers(dest="overture_command", required=True)
+    overture_sub.add_parser("latest", help="Show the latest official Overture release from STAC")
+    overture_download = overture_sub.add_parser("download", help="Acquire one feature type for a bounded AOI")
+    overture_download.add_argument("feature_type")
+    overture_download.add_argument("--zone", required=True, help="Project zone identifier")
+    overture_download.add_argument("--bounds", required=True,
+                                   help="WGS84 west,south,east,north (maximum 2 degrees per side)")
+    overture_download.add_argument("--output", type=Path, required=True,
+                                   help="New .parquet destination; existing files are never overwritten")
+
     review = sub.add_parser("review", help="Manage local human review of candidate features")
     review.add_argument("--queue", type=Path, required=True, help="Path to review-queue.json")
     review_sub = review.add_subparsers(dest="review_command", required=True)
@@ -138,6 +151,33 @@ def main() -> int:
                 ))
                 print(f"Saved zone: {args.zone_id}")
                 print(f"Registry: {args.registry}")
+        elif args.command == "overture" and args.overture_command == "latest":
+            release = discover_latest_release()
+            print(json.dumps({
+                "provider": "Overture Maps Foundation",
+                "release": release.release_id,
+                "catalog": release.catalog_url,
+                "capability": "discovered",
+            }, ensure_ascii=False, indent=2))
+        elif args.command == "overture" and args.overture_command == "download":
+            try:
+                coordinates = tuple(float(value.strip()) for value in args.bounds.split(","))
+            except ValueError as exc:
+                raise ValueError("--bounds must be four comma-separated numbers") from exc
+            if len(coordinates) != 4:
+                raise ValueError("--bounds must be west,south,east,north")
+            bounds = BoundingBox(*coordinates)
+            result = download_overture(
+                args.feature_type, bounds, args.output, zone_id=args.zone
+            )
+            print(json.dumps({
+                "data": str(result.data_path),
+                "manifest": str(result.manifest_path),
+                "release": result.release_id,
+                "feature_type": result.feature_type,
+                "size_bytes": result.size_bytes,
+                "sha256": result.sha256,
+            }, ensure_ascii=False, indent=2))
         elif args.command == "review":
             queue = ReviewQueue(args.queue)
             if args.review_command == "import":
