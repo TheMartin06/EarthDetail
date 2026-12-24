@@ -175,7 +175,7 @@ def discover_mtn25_sheets(
             licence=GRID_LICENCE,
             attribution=GRID_ATTRIBUTION,
             acquired_on=date.today(),
-            source_crs="EPSG:4326",
+            source_crs="; ".join(sorted(input_crs)) + " (output EPSG:4326)",
             coverage="WGS84 AOI: " + ",".join(str(v) for v in (
                 bounds.west, bounds.south, bounds.east, bounds.north
             )),
@@ -183,6 +183,7 @@ def discover_mtn25_sheets(
             processing=(
                 f"Intersected {len(matched)} current MTN25 grid polygon(s) with the supplied AOI.",
                 "Source CRS(s): " + "; ".join(sorted(input_crs)),
+                "Source grid SHA-256: " + sha256_file(source_path),
                 "Reprojected grid geometry to EPSG:4326 for AOI intersection.",
                 "Original CNIG ZIP/SHP source was not modified.",
                 "Grid sheet identity and geometry are copied from source attributes; no sheet number is inferred.",
