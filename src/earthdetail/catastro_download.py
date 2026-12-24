@@ -64,6 +64,12 @@ def download_catastro_gml(
     if not 1 <= timeout <= 120:
         raise ValueError("timeout must be between 1 and 120 seconds.")
 
+    target = Path(destination)
+    if target.suffix.lower() not in {".gml", ".xml"}:
+        raise ValueError("Raw Catastro response must be saved as .gml or .xml.")
+    if target.exists():
+        raise FileExistsError(f"Refusing to overwrite existing source data: {target}")
+
     bbox = _projected_bbox(bounds, epsg)
     width, height = bbox[2] - bbox[0], bbox[3] - bbox[1]
     if width <= 0 or height <= 0 or width * height > MAX_AREA_M2:
@@ -113,11 +119,6 @@ def download_catastro_gml(
     if feature_count == 0:
         raise RuntimeError("Catastro WFS returned no feature members for this area.")
 
-    target = Path(destination)
-    if target.suffix.lower() not in {".gml", ".xml"}:
-        raise ValueError("Raw Catastro response must be saved as .gml or .xml.")
-    if target.exists():
-        raise FileExistsError(f"Refusing to overwrite existing source data: {target}")
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(f".{target.name}.download")
     if temporary.exists():
