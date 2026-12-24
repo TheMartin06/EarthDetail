@@ -59,7 +59,7 @@ def export_overture_geojson(
         parquet_metadata = pq.ParquetFile(source_path).metadata
         if parquet_metadata.num_rows > max_features:
             raise ValueError(
-                f"Source contains {parquet_metadata.num_rows} rows; limit is {max_features}. "
+                f"Source contains {parquet_metadata.num_rows} features (Parquet rows); limit is {max_features}. "
                 "Acquire a smaller area or export a narrower feature type."
             )
     except ValueError:
