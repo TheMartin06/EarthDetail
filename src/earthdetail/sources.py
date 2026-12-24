@@ -52,7 +52,7 @@ SOURCE_CATALOGUE: tuple[SourceDefinition, ...] = (
     SourceDefinition("catastro", "Catastro INSPIRE",
         "Dirección General del Catastro", ("cadastral_parcels", "buildings"),
         (AccessMode.API, AccessMode.CATALOGUE), "Spain", True,
-        "Read-only INSPIRE WFS GetCapabilities discovery is implemented for parcels, buildings and addresses; feature downloads remain pending. Review product-specific terms and distinguish cadastral geometry from ground truth."),
+        "Read-only INSPIRE WFS metadata discovery and bounded raw GML acquisition are implemented for parcels, buildings and addresses. Map-ready conversion is pending. Review product-specific terms and distinguish cadastral geometry from ground truth."),
     SourceDefinition("btn", "Base Topográfica Nacional",
         "Instituto Geográfico Nacional (IGN)",
         ("topographic_features", "transport", "hydrography"),
