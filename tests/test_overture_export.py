@@ -63,9 +63,21 @@ def install_fake_geo(monkeypatch, frame):
             metadata=SimpleNamespace(num_rows=len(frame))
         )
     )
+
+    class FakeCollection:
+        driver = "GeoJSON"
+
+        def __len__(self):
+            return frame.rows
+
+        def __iter__(self):
+            return iter(range(frame.rows))
+
+    fake_fiona = SimpleNamespace(open=lambda *args, **kwargs: FakeCollection())
     monkeypatch.setitem(sys.modules, "geopandas", SimpleNamespace(read_parquet=lambda path: frame))
     monkeypatch.setitem(sys.modules, "pyarrow", SimpleNamespace(parquet=fake_parquet))
     monkeypatch.setitem(sys.modules, "pyarrow.parquet", fake_parquet)
+    monkeypatch.setitem(sys.modules, "fiona", fake_fiona)
 
 
 def test_export_creates_derived_geojson_and_linked_manifest(tmp_path, monkeypatch):
