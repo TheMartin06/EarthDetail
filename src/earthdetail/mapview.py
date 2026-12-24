@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from earthdetail.i18n import tr
 from typing import Any
 
 from PySide6.QtCore import Qt, QPointF, QRectF, QThread, Signal
@@ -384,18 +385,18 @@ class MapTab(QWidget):
         note.setWordWrap(True)
         layout.addWidget(note)
         buttons = QHBoxLayout()
-        open_geo = QPushButton("Add GeoJSON layer…")
-        open_osm = QPushButton("Add OSM snapshot layer…")
-        pnoa = QPushButton("Load PNOA WMS background…")
-        local_cog = QPushButton("Open local PNOA COG…")
+        open_geo = QPushButton(tr("Add GeoJSON layer…"))
+        open_osm = QPushButton(tr("Add OSM snapshot layer…"))
+        pnoa = QPushButton(tr("Load PNOA WMS background…"))
+        local_cog = QPushButton(tr("Open local PNOA COG…"))
         self.local_cog_button = local_cog
         local_cog.clicked.connect(self.load_local_pnoa_cog)
-        fit = QPushButton("Zoom to data")
-        clear = QPushButton("Clear map")
-        overture_export = QPushButton("Prepare Overture GeoParquet layer…")
+        fit = QPushButton(tr("Zoom to data"))
+        clear = QPushButton(tr("Clear map"))
+        overture_export = QPushButton(tr("Prepare Overture GeoParquet layer…"))
         self.overture_export_button = overture_export
         overture_export.clicked.connect(self.export_overture_layer)
-        save_pnoa = QPushButton("Save PNOA image + georeference…")
+        save_pnoa = QPushButton(tr("Save PNOA image + georeference…"))
         save_pnoa.setEnabled(False)
         self.save_pnoa_button = save_pnoa
         for button in (open_geo, open_osm, overture_export, pnoa, local_cog, save_pnoa, fit, clear):
@@ -406,12 +407,12 @@ class MapTab(QWidget):
         layout.addWidget(QLabel("Project layers (uncheck to hide; remove only detaches the source):"))
         layout.addWidget(self.layer_list)
         layer_actions = QHBoxLayout()
-        remove = QPushButton("Remove selected layer")
-        refresh = QPushButton("Reload selected layer")
+        remove = QPushButton(tr("Remove selected layer"))
+        refresh = QPushButton(tr("Reload selected layer"))
         layer_actions.addWidget(remove)
         layer_actions.addWidget(refresh)
-        move_up = QPushButton("Move up")
-        move_down = QPushButton("Move down")
+        move_up = QPushButton(tr("Move up"))
+        move_down = QPushButton(tr("Move down"))
         move_up.clicked.connect(lambda: self.move_selected_layer(-1))
         move_down.clicked.connect(lambda: self.move_selected_layer(1))
         layer_actions.addWidget(move_up)
