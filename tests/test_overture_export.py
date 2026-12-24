@@ -1,11 +1,32 @@
 import json
 import sys
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from earthdetail.overture_export import export_overture_geojson
+from earthdetail.manifest import DatasetManifest, sha256_file, write_manifest
+
+
+def add_source_manifest(source: Path):
+    write_manifest(
+        DatasetManifest(
+            dataset_id="overture-test",
+            provider="Overture Maps",
+            product="Building extract",
+            source_url="https://example.test/source.parquet",
+            licence="CDLA-Permissive-2.0",
+            attribution="Overture Maps",
+            acquired_on=date(2026, 12, 24),
+            source_crs="OGC:CRS84",
+            coverage="Test AOI",
+            sha256=sha256_file(source),
+            processing=("Official client acquisition",),
+        ),
+        source.with_name(source.stem + ".manifest.json"),
+    )
 
 
 class FakeFrame:
@@ -38,6 +59,7 @@ class FakeFrame:
 def test_export_creates_derived_geojson_and_linked_manifest(tmp_path, monkeypatch):
     source = tmp_path / "source.parquet"
     source.write_bytes(b"PAR1 raw source")
+    add_source_manifest(source)
     frame = FakeFrame()
     monkeypatch.setitem(sys.modules, "geopandas", SimpleNamespace(read_parquet=lambda path: frame))
 
@@ -58,6 +80,7 @@ def test_export_creates_derived_geojson_and_linked_manifest(tmp_path, monkeypatc
 def test_export_refuses_to_overwrite_destination(tmp_path):
     source = tmp_path / "source.parquet"
     source.write_bytes(b"PAR1")
+    add_source_manifest(source)
     destination = tmp_path / "existing.geojson"
     destination.write_text("keep", encoding="utf-8")
     with pytest.raises(FileExistsError):
@@ -68,6 +91,7 @@ def test_export_refuses_to_overwrite_destination(tmp_path):
 def test_export_rejects_missing_crs(tmp_path, monkeypatch):
     source = tmp_path / "source.parquet"
     source.write_bytes(b"PAR1")
+    add_source_manifest(source)
 
     class NoCrsFrame(FakeFrame):
         def __init__(self):
@@ -82,6 +106,7 @@ def test_export_rejects_missing_crs(tmp_path, monkeypatch):
 def test_export_rejects_feature_count_over_limit(tmp_path, monkeypatch):
     source = tmp_path / "source.parquet"
     source.write_bytes(b"PAR1")
+    add_source_manifest(source)
 
     class LargeFrame(FakeFrame):
         def __init__(self):
@@ -91,3 +116,20 @@ def test_export_rejects_feature_count_over_limit(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "geopandas", SimpleNamespace(read_parquet=lambda path: LargeFrame()))
     with pytest.raises(ValueError, match="contains 3 features"):
         export_overture_geojson(source, tmp_path / "out.geojson", max_features=2)
+
+
+
+def test_export_requires_verified_source_manifest(tmp_path):
+    source = tmp_path / "source.parquet"
+    source.write_bytes(b"PAR1")
+    with pytest.raises(ValueError, match="no provenance manifest"):
+        export_overture_geojson(source, tmp_path / "out.geojson")
+
+
+def test_export_rejects_source_checksum_mismatch(tmp_path):
+    source = tmp_path / "source.parquet"
+    source.write_bytes(b"PAR1")
+    add_source_manifest(source)
+    source.write_bytes(b"PAR1 tampered")
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        export_overture_geojson(source, tmp_path / "out.geojson")
