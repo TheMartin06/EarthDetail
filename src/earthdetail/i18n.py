@@ -9,6 +9,7 @@ LANGUAGE = "es"
 _TRANSLATIONS = {
     "GeoJSON QA": "Revisión GeoJSON",
     "Project zones": "Zonas del proyecto",
+    "Zone inventory": "Inventario por zona",
     "Source catalogue": "Catálogo de fuentes",
     "OSM discovery": "Consulta de OpenStreetMap",
     "Map viewer": "Visor del mapa",
