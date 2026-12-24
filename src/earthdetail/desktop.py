@@ -21,6 +21,7 @@ from earthdetail.wms import (
 )
 from earthdetail.sources import SOURCE_CATALOGUE
 from earthdetail.catastro import inspect_catastro_wfs
+from earthdetail.catastro_download import download_catastro_gml
 from earthdetail.updater import (
     UpdateError, check_latest_release, current_version, download_and_stage, maybe_handoff,
 )
@@ -90,6 +91,23 @@ def main() -> int:
             except (RuntimeError, ValueError) as exc:
                 self.finished_inspection.emit(None, str(exc))
 
+    class CatastroDownloadWorker(QThread):
+        finished_download = Signal(object, object)
+        def __init__(self, theme, bounds, destination, zone_id, epsg, parent=None):
+            super().__init__(parent)
+            self.theme, self.bounds, self.destination = theme, bounds, destination
+            self.zone_id, self.epsg = zone_id, epsg
+        def run(self):
+            try:
+                from earthdetail.area import BoundingBox
+                result = download_catastro_gml(
+                    self.theme, BoundingBox(*self.bounds), self.destination,
+                    zone_id=self.zone_id, epsg=self.epsg,
+                )
+                self.finished_download.emit(result, None)
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.finished_download.emit(None, str(exc))
+
     class CatastroWFSWorker(QThread):
         finished_inspection = Signal(object, object)
         def __init__(self, theme: str, parent=None) -> None:
@@ -115,6 +133,7 @@ def main() -> int:
             self.osm_worker = None
             self.wms_worker = None
             self.catastro_worker = None
+            self.catastro_download_worker = None
             self.last_osm_result: OSMDiscovery | None = None
 
             tabs = QTabWidget()
@@ -654,6 +673,15 @@ def main() -> int:
             catastro_row.addWidget(self.catastro_theme)
             catastro_row.addWidget(inspect_catastro)
             layout.addLayout(catastro_row)
+            download_row = QHBoxLayout()
+            download_row.addWidget(QLabel("Saved project zone:"))
+            self.catastro_zone = QComboBox()
+            self.refresh_catastro_zones()
+            download_row.addWidget(self.catastro_zone)
+            self.catastro_download_button = QPushButton("Download raw GML…")
+            self.catastro_download_button.clicked.connect(self.run_catastro_download)
+            download_row.addWidget(self.catastro_download_button)
+            layout.addLayout(download_row)
             self.catastro_output = QTextEdit()
             self.catastro_output.setReadOnly(True)
             self.catastro_output.setMaximumHeight(190)
@@ -665,7 +693,7 @@ def main() -> int:
                 capability = {
                     "osm": "Read-only Overpass discovery",
                     "pnoa-orthophoto": "Official WMS capabilities inspection",
-                    "catastro": "Read-only INSPIRE WFS metadata discovery",
+                    "catastro": "INSPIRE WFS metadata + bounded raw GML acquisition",
                     "overture": "Latest STAC release + bounded acquisition (CLI)",
                 }.get(source.source_id, "Catalogue only — connector pending")
                 values = (source.name, source.provider, source.global_or_regional,
@@ -781,6 +809,55 @@ def main() -> int:
                 "not imagery coverage or data availability inside a specific zone."
             )
             self.wms_output.setPlainText("\n".join(lines))
+
+        def refresh_catastro_zones(self) -> None:
+            self.catastro_zone.clear()
+            try:
+                zones = self.registry.list()
+            except (OSError, ValueError) as exc:
+                self.catastro_output.setPlainText(f"Could not read project zones: {exc}")
+                return
+            for zone in zones:
+                self.catastro_zone.addItem(f"{zone.name} ({zone.zone_id})", zone)
+
+        def run_catastro_download(self) -> None:
+            zone = self.catastro_zone.currentData()
+            if zone is None:
+                QMessageBox.information(self, "Catastro acquisition", "Create a project zone first.")
+                return
+            if self.catastro_download_worker is not None and self.catastro_download_worker.isRunning():
+                return
+            theme = self.catastro_theme.currentData()
+            data_dir = _project_data_dir() / "data" / "raw" / "catastro" / zone.zone_id
+            output = data_dir / f"{zone.zone_id}-{theme}.gml"
+            longitude = (zone.bounds[0] + zone.bounds[2]) / 2
+            utm_zone = int((longitude + 180) // 6) + 1
+            epsg = 25800 + utm_zone
+            self.catastro_download_button.setEnabled(False)
+            self.catastro_output.setPlainText(
+                f"Requesting {theme} for {zone.name}…\n"
+                f"Projected CRS: EPSG:{epsg}\n"
+                "Raw GML will be preserved locally if the request succeeds."
+            )
+            self.catastro_download_worker = CatastroDownloadWorker(
+                theme, zone.bounds, output, zone.zone_id, epsg, self
+            )
+            self.catastro_download_worker.finished_download.connect(self.catastro_download_finished)
+            self.catastro_download_worker.finished.connect(
+                lambda: self.catastro_download_button.setEnabled(True)
+            )
+            self.catastro_download_worker.start()
+
+        def catastro_download_finished(self, result, error) -> None:
+            if error:
+                self.catastro_output.append(f"\nDownload failed: {error}\nNo new raw dataset was saved.")
+                return
+            data, manifest, count, digest = result
+            self.catastro_output.append(
+                f"\nDownload complete.\nRaw GML: {data}\nManifest: {manifest}\n"
+                f"Feature members: {count}\nSHA-256: {digest}\n"
+                "Map conversion remains a separate processing step."
+            )
 
         def run_catastro_inspection(self) -> None:
             if self.catastro_worker is not None and self.catastro_worker.isRunning():
