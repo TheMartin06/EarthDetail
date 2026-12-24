@@ -186,6 +186,7 @@ def main() -> int:
             tabs = QTabWidget()
             tabs.addTab(self._build_validation_tab(), tr("GeoJSON QA"))
             tabs.addTab(self._build_zones_tab(), tr("Project zones"))
+            tabs.addTab(self._build_inventory_tab(), tr("Zone inventory"))
             tabs.addTab(self._build_sources_tab(), tr("Source catalogue"))
             tabs.addTab(self._build_osm_tab(), tr("OSM discovery"))
             tabs.addTab(MapTab(zone_registry=self.registry), tr("Map viewer"))
@@ -262,6 +263,100 @@ def main() -> int:
             layout.addWidget(self.zone_message)
             self.refresh_zones()
             return page
+
+        def _build_inventory_tab(self) -> QWidget:
+            page = QWidget()
+            layout = QVBoxLayout(page)
+            intro = QLabel(
+                "Inventario local de archivos por zona. La presencia de un archivo no demuestra cobertura geográfica."
+            )
+            intro.setWordWrap(True)
+            layout.addWidget(intro)
+            controls = QHBoxLayout()
+            self.inventory_zone = QComboBox()
+            self.inventory_data_dir = QLineEdit(str(_project_data_dir() / "data"))
+            browse = QPushButton("Examinar…")
+            browse.clicked.connect(self.choose_inventory_directory)
+            run = QPushButton("Generar inventario")
+            run.clicked.connect(self.run_zone_inventory)
+            controls.addWidget(QLabel("Zona:"))
+            controls.addWidget(self.inventory_zone, 1)
+            controls.addWidget(QLabel("Carpeta de datos:"))
+            controls.addWidget(self.inventory_data_dir, 2)
+            controls.addWidget(browse)
+            controls.addWidget(run)
+            layout.addLayout(controls)
+            self.inventory_output = QTextEdit()
+            self.inventory_output.setReadOnly(True)
+            self.inventory_output.setPlaceholderText(
+                "Selecciona una zona y genera el inventario de sus archivos locales."
+            )
+            layout.addWidget(self.inventory_output, 1)
+            self.refresh_inventory_zones()
+            return page
+
+        def refresh_inventory_zones(self) -> None:
+            if not hasattr(self, "inventory_zone"):
+                return
+            selected = self.inventory_zone.currentData()
+            self.inventory_zone.clear()
+            for zone in self.registry.list():
+                self.inventory_zone.addItem(f"{zone.name} ({zone.zone_id})", zone.zone_id)
+            if selected:
+                index = self.inventory_zone.findData(selected)
+                if index >= 0:
+                    self.inventory_zone.setCurrentIndex(index)
+
+        def choose_inventory_directory(self) -> None:
+            selected = QFileDialog.getExistingDirectory(
+                self, "Seleccionar carpeta de datos", self.inventory_data_dir.text()
+            )
+            if selected:
+                self.inventory_data_dir.setText(selected)
+
+        def run_zone_inventory(self) -> None:
+            zone_id = self.inventory_zone.currentData()
+            if not zone_id:
+                QMessageBox.information(self, "Inventario", "Primero crea o selecciona una zona.")
+                return
+            data_dir = Path(self.inventory_data_dir.text()).expanduser()
+            try:
+                from earthdetail.zone_inventory import build_zone_inventory
+                result = build_zone_inventory(zone_id, data_dir)
+                summary = result["summary"]
+                lines = [
+                    f"INVENTARIO · {result['zone_id']}",
+                    f"Archivos: {summary['files']}",
+                    f"Entidades GeoJSON: {summary['geojson_features']}",
+                    f"Tamaño total: {summary['total_bytes']:,} bytes",
+                    f"Manifiestos verificados: {summary['manifest_verified']}",
+                    f"Manifiestos no verificados: {summary['manifest_unverified']}",
+                    f"Archivos sin asignación de zona: {summary['unassigned']}",
+                    "",
+                    "FORMATOS:",
+                ]
+                lines.extend(f"  {key}: {value}" for key, value in summary["formats"].items())
+                lines.extend(["", "ARCHIVOS:"])
+                for item in result["items"]:
+                    state = "Hash verificado" if item["manifest_verified"] else (
+                        "Hash no coincidente" if item["manifest_verified"] is False else "Sin verificación"
+                    )
+                    lines.append(
+                        f"• {item['filename']} · {item['format']} · {item['size_bytes']:,} bytes · {state}"
+                    )
+                    if item["provider"]:
+                        lines.append(f"  Fuente: {item['provider']} · {item['product'] or 'Producto no indicado'}")
+                    if item["licence"]:
+                        lines.append(f"  Licencia: {item['licence']}")
+                    for note in item["notes"]:
+                        lines.append(f"  Aviso: {note}")
+                if result["skipped"]:
+                    lines.extend(["", "ARCHIVOS NO PROCESADOS:"])
+                    lines.extend(f"• {item['path']}: {item['reason']}" for item in result["skipped"])
+                lines.extend(["", "Aviso: inventario local; no demuestra cobertura ni integridad temática de la zona."])
+                self.inventory_output.setPlainText("\\n".join(lines))
+            except (OSError, ValueError) as exc:
+                QMessageBox.warning(self, "No se pudo generar el inventario", str(exc))
 
         def _build_compare_tab(self) -> QWidget:
             page = QWidget()
