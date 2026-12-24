@@ -1,7 +1,6 @@
 # Map workspace
 
-The local map viewer supports independent vector layers and an optional PNOA
-WMS background.
+The local map viewer supports independent vector layers and optional PNOA backgrounds. The map is the main workspace: a resizable side panel keeps layer controls separate from the map canvas. The panel can be dragged narrower or wider with the splitter.
 
 ## Layer management
 
@@ -10,6 +9,7 @@ Each imported GeoJSON or saved OSM snapshot is registered in the project's
 opacity and draw order. It does not copy, edit or delete the original source.
 
 - Toggle visibility with the layer-list checkbox.
+- The side panel contains layer management; the map canvas receives the remaining workspace width.
 - Adjust the selected layer's opacity with the percentage slider.
 - Move the selected layer up or down to change its draw order.
 - Reload a layer from its original file.
