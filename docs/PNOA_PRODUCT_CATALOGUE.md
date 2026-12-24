@@ -24,10 +24,10 @@ Official product descriptions:
 
 ## Extremadura status snapshot
 
-The official PNOA project status table consulted on 24 December 2026 lists; the Datos.gob.es dataset record for PNOA 2025 separately records the Extremadura north and south mosaic creation dates as February 2026:
+The official PNOA project status table consulted on 24 December 2026 lists the 2025 flight lots and their flight GSD. The Datos.gob.es record gives the mosaic creation dates, while CNIG release notices give the download publication dates:
 
-- Extremadura Norte (EXT N): flight on 23 May 2025, 0.35 m flight GSD; definitive mosaic at 0.25 m pixel size, created February 2026.
-- Extremadura Sur (EXT S): flight on 24 May 2025, 0.35 m flight GSD; definitive mosaic at 0.25 m pixel size, created February 2026.
+- Extremadura Norte (EXT N): flight on 23 May 2025, 0.35 m flight GSD; definitive mosaic at 0.25 m pixel size, created February 2026 and published for download on 27 March 2026.
+- Extremadura Sur (EXT S): flight on 24 May 2025, 0.35 m flight GSD; definitive mosaic at 0.25 m pixel size, created February 2026 and published for download on 9 April 2026.
 
 Dataset metadata: https://datos.gob.es/es/catalogo/e0dat0002-ortofotos-pnoa-anual-de-2025-maxima-actualidad. This is regional flight-lot status, not a tile footprint. It does not establish
 the exact capture date of every pixel in the mosaic, or which MTN25 sheet covers
@@ -38,6 +38,10 @@ coverage polygons.
 
 The official status page is:
 https://pnoa.ign.es/pnoa-imagen/estado-del-proyecto
+
+CNIG publication notices:
+- Extremadura Norte and Murcia, 27 March 2026: https://centrodedescargas.cnig.es/CentroDescargas/novedades
+- Extremadura Sur, 9 April 2026: https://centrodedescargas.cnig.es/CentroDescargas/novedades
 
 ## 2026 provisional updates
 
