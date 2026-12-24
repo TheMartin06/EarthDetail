@@ -15,7 +15,8 @@ def test_pnoa_catalogue_has_unique_product_ids_and_https_links():
 def test_pnoa_products_distinguish_preview_and_download_search():
     current = get_product("maximum-current")
     annual = get_product("annual-mosaics")
-    assert current.capability is PNOACapability.WMS_PREVIEW
+    assert current.capability is PNOACapability.DOWNLOAD_SEARCH
+    assert current.preview_endpoint == "https://www.ign.es/wms-inspire/pnoa-ma"
     assert annual.capability is PNOACapability.DOWNLOAD_SEARCH
     assert "MTN25" in current.download_unit
 
