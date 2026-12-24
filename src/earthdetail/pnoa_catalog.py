@@ -28,6 +28,7 @@ class PNOAProduct:
     endpoint: str
     capability: PNOACapability
     notes: str
+    preview_endpoint: str | None = None
 
 
 PRODUCTS: tuple[PNOAProduct, ...] = (
@@ -37,8 +38,9 @@ PRODUCTS: tuple[PNOAProduct, ...] = (
         "One MTN25 sheet", ("COG",), "ETRS89 / UTM zone (REGCAN95 in Canary Islands)",
         "National programme; exact sheet availability must be checked per AOI.",
         "https://centrodedescargas.cnig.es/CentroDescargas/ortofoto-pnoa-maxima-actualidad",
-        PNOACapability.WMS_PREVIEW,
-        "Continuous maintenance; the WMS is a preview/display service, not a bulk source download.",
+        PNOACapability.DOWNLOAD_SEARCH,
+        "Continuous maintenance; CNIG search locates source mosaics. WMS/WMTS is a separate preview/display service.",
+        "https://www.ign.es/wms-inspire/pnoa-ma",
     ),
     PNOAProduct(
         "annual-mosaics", "PNOA annual orthophotos",
@@ -49,6 +51,7 @@ PRODUCTS: tuple[PNOAProduct, ...] = (
         "https://centrodedescargas.cnig.es/CentroDescargas/catalogo.do?Serie=PNOAH",
         PNOACapability.DOWNLOAD_SEARCH,
         "Useful for historical comparison; pixel size and capture date vary by edition.",
+        "https://www.ign.es/wms/pnoa-historico",
     ),
     PNOAProduct(
         "provisional", "PNOA provisional orthophotos",
