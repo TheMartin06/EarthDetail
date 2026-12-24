@@ -15,7 +15,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QPolygonF, QImage, QPi
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QGraphicsScene, QGraphicsView, QHBoxLayout,
     QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget, QInputDialog,
-    QListWidget, QListWidgetItem, QSlider, QSplitter, QDialog, QTableWidget, QTableWidgetItem,
+    QListWidget, QListWidgetItem, QSlider, QSplitter, QDialog, QTableWidget, QTableWidgetItem, QLineEdit,
 )
 
 
@@ -617,22 +617,42 @@ class MapTab(QWidget):
                 f"{len(features)} elementos · archivo original sin modificar"
             )
             layout.addWidget(summary)
+            search = QLineEdit()
+            search.setPlaceholderText("Buscar por ID, geometría o atributos…")
+            layout.addWidget(search)
             table = QTableWidget(0, 4)
             table.setHorizontalHeaderLabels(["ID", "Geometría", "Atributos", "Procedencia"])
-            table.setRowCount(len(features))
-            for row, feature in enumerate(features):
-                values = [
-                    feature.feature_id,
-                    feature.geometry_type,
-                    json.dumps(feature.properties, ensure_ascii=False, sort_keys=True),
-                    json.dumps(feature.source_manifest, ensure_ascii=False, sort_keys=True)
-                    if feature.source_manifest is not None else "Manifiesto no disponible",
-                ]
-                for column, value in enumerate(values):
-                    table.setItem(row, column, QTableWidgetItem(value))
-            table.resizeColumnsToContents()
-            table.horizontalHeader().setStretchLastSection(True)
+            table.setSortingEnabled(False)
             layout.addWidget(table)
+
+            def populate_feature_table(query=""):
+                needle = query.casefold().strip()
+                matches = []
+                for feature in features:
+                    properties_text = json.dumps(feature.properties, ensure_ascii=False, sort_keys=True)
+                    manifest_text = json.dumps(feature.source_manifest, ensure_ascii=False, sort_keys=True)
+                    searchable = " ".join((feature.feature_id, feature.geometry_type, properties_text, manifest_text)).casefold()
+                    if not needle or needle in searchable:
+                        matches.append((feature, properties_text, manifest_text))
+                table.setUpdatesEnabled(False)
+                table.setRowCount(len(matches))
+                for row, (feature, properties_text, manifest_text) in enumerate(matches):
+                    values = [
+                        feature.feature_id,
+                        feature.geometry_type,
+                        properties_text,
+                        manifest_text if feature.source_manifest is not None else "Manifiesto no disponible",
+                    ]
+                    for column, value in enumerate(values):
+                        table.setItem(row, column, QTableWidgetItem(value))
+                table.setUpdatesEnabled(True)
+                summary.setText(
+                    f"{len(matches)} de {len(features)} elementos · archivo original sin modificar"
+                )
+
+            search.textChanged.connect(populate_feature_table)
+            populate_feature_table()
+            table.horizontalHeader().setStretchLastSection(True)
             close_button = QPushButton("Cerrar")
             close_button.clicked.connect(dialog.accept)
             layout.addWidget(close_button)
