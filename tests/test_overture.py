@@ -108,6 +108,7 @@ def test_download_overture_uses_exact_release_and_writes_manifest(tmp_path, monk
     assert result.manifest_path.exists()
     manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
     assert manifest["sha256"] == result.sha256
+    assert manifest["zone_id"] == "azabal"
     assert "2026-12-16.0" in manifest["product"]
     assert manifest["coverage"].startswith("WGS84 bbox")
 
