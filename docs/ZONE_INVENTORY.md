@@ -16,6 +16,7 @@ El comando requiere que la zona exista en el registro. El informe se imprime por
 - Número de entidades y tipos de geometría para GeoJSON FeatureCollections.
 - Proveedor, producto, licencia, atribución, fecha de adquisición y zona declarada en el manifiesto.
 - Si el SHA-256 del manifiesto coincide con el archivo.
+- Los manifiestos auxiliares `.manifest.json` se excluyen del inventario de conjuntos de datos y se leen como metadatos de su archivo asociado.
 - Archivos sin manifiesto o sin asignación explícita de zona.
 
 ## Interpretación
