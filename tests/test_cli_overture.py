@@ -24,7 +24,7 @@ def test_overture_download_command(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(sys, "argv", [
         "earthdetail", "overture", "download", "building",
         "--zone", "azabal",
-        "--bounds", "-6.2,40.2,-6.1,40.3",
+        "--bounds=-6.2,40.2,-6.1,40.3",
         "--output", str(output),
     ])
 
