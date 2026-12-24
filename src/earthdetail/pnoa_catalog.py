@@ -29,8 +29,10 @@ class PNOAProduct:
     capability: PNOACapability
     notes: str
     preview_endpoint: str | None = None
-    preview_endpoint: str | None = None
 
+
+STATUS_PAGE = "https://pnoa.ign.es/pnoa-imagen/estado-del-proyecto"
+PRODUCTS_PAGE = "https://pnoa.ign.es/pnoa-imagen/productos-a-descarga"
 
 PRODUCTS: tuple[PNOAProduct, ...] = (
     PNOAProduct(
@@ -52,7 +54,6 @@ PRODUCTS: tuple[PNOAProduct, ...] = (
         "https://centrodedescargas.cnig.es/CentroDescargas/catalogo.do?Serie=PNOAH",
         PNOACapability.DOWNLOAD_SEARCH,
         "Useful for historical comparison; pixel size and capture date vary by edition.",
-        "https://www.ign.es/wms/pnoa-historico",
         "https://www.ign.es/wms/pnoa-historico",
     ),
     PNOAProduct(
@@ -80,14 +81,11 @@ PRODUCTS: tuple[PNOAProduct, ...] = (
         "True orthophoto imagery in urban areas where published.",
         "Urban nucleus", ("COG",), "ETRS89 / UTM zone",
         "Selected urban areas only; do not assume coverage for rural AOIs.",
-        "https://pnoa.ign.es/pnoa-imagen/productos-a-descarga",
+        PRODUCTS_PAGE,
         PNOACapability.DOWNLOAD_SEARCH,
         "Published pixel size is typically 0.15 m or 0.25 m; availability is location-specific.",
     ),
 )
-
-STATUS_PAGE = "https://pnoa.ign.es/pnoa-imagen/estado-del-proyecto"
-PRODUCTS_PAGE = "https://pnoa.ign.es/pnoa-imagen/productos-a-descarga"
 
 
 def list_products() -> tuple[PNOAProduct, ...]:
@@ -125,11 +123,15 @@ REGIONAL_STATUS_SNAPSHOT: tuple[PNOALotStatus, ...] = (
         "EXT N", "Extremadura norte", 2025, 0.25, True,
         STATUS_PAGE, "2026-12-24",
         "Maximum-current mosaic is listed as available; confirm the exact MTN25 sheet and acquisition metadata.",
+        "2026-02",
+        "https://datos.gob.es/es/catalogo/e0dat0002-ortofotos-pnoa-anual-de-2025-maxima-actualidad",
     ),
     PNOALotStatus(
         "EXT S", "Extremadura sur", 2025, 0.25, True,
         STATUS_PAGE, "2026-12-24",
         "Maximum-current mosaic is listed as available; confirm the exact MTN25 sheet and acquisition metadata.",
+        "2026-02",
+        "https://datos.gob.es/es/catalogo/e0dat0002-ortofotos-pnoa-anual-de-2025-maxima-actualidad",
     ),
 )
 
