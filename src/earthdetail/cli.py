@@ -18,6 +18,7 @@ from earthdetail.overture import discover_latest_release, download_overture
 from earthdetail.overture_export import export_overture_geojson
 from earthdetail.catastro import inspect_catastro_wfs
 from earthdetail.catastro_download import download_catastro_gml
+from earthdetail.catastro_export import export_catastro_geojson
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -103,6 +104,9 @@ def _parser() -> argparse.ArgumentParser:
     catastro_download.add_argument("--output", type=Path, required=True, help="New .gml destination; existing files are never overwritten")
     catastro_download.add_argument("--epsg", type=int, choices=(25829, 25830, 25831), help="ETRS89 / UTM zone; inferred from the zone longitude when omitted")
     catastro_download.add_argument("--timeout", type=int, default=45)
+    catastro_export = catastro_sub.add_parser("export-geojson", help="Create a map-ready layer from verified raw Catastro GML")
+    catastro_export.add_argument("source", type=Path, help="Existing raw GML with its acquisition manifest")
+    catastro_export.add_argument("--output", type=Path, required=True, help="New .geojson destination; never overwrites")
 
     review = sub.add_parser("review", help="Manage local human review of candidate features")
     review.add_argument("--queue", type=Path, required=True, help="Path to review-queue.json")
@@ -231,6 +235,17 @@ def main() -> int:
                 "features": count,
                 "sha256": digest,
                 "raw_gml_preserved": True,
+            }, ensure_ascii=False, indent=2))
+        elif args.command == "catastro" and args.catastro_command == "export-geojson":
+            output, manifest, count, digest = export_catastro_geojson(args.source, args.output)
+            print(json.dumps({
+                "source": str(args.source),
+                "derived_layer": str(output),
+                "manifest": str(manifest),
+                "features": count,
+                "sha256": digest,
+                "raw_source_preserved": True,
+                "provenance_verified": True,
             }, ensure_ascii=False, indent=2))
         elif args.command == "catastro" and args.catastro_command == "inspect":
             result = inspect_catastro_wfs(args.theme, timeout=args.timeout)
