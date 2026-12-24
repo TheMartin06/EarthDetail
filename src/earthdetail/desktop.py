@@ -1029,7 +1029,6 @@ def main() -> int:
                 f"SHA-256: {result.sha256}\n"
                 "The source grid is unchanged. Sheet numbers and names come from CNIG attributes."
             )
-            self.refresh_layer_list()
 
         def run_catastro_inspection(self) -> None:
             if self.catastro_worker is not None and self.catastro_worker.isRunning():
