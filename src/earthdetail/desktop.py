@@ -16,6 +16,7 @@ from earthdetail.review import ReviewQueue
 from earthdetail.manifest import build_source_metadata
 from earthdetail.osm import OSMDiscovery, discover_osm
 from earthdetail.snapshot import save_osm_snapshot
+from earthdetail.pnoa_catalog import list_products as list_pnoa_products, STATUS_PAGE as PNOA_STATUS_PAGE
 from earthdetail.wms import (
     PNOA_HISTORICAL_WMS, PNOA_MAXIMUM_CURRENT_WMS, WMSCapabilities, inspect_wms,
 )
@@ -671,6 +672,29 @@ def main() -> int:
             pnoa_buttons.addWidget(latest)
             pnoa_buttons.addWidget(historical)
             layout.addLayout(pnoa_buttons)
+            pnoa_note = QLabel(
+                "PNOA product catalogue. This is product-level coverage, not confirmation "
+                "that a specific tile exists for the selected project zone. Exact tile "
+                "availability must be checked in the CNIG download centre."
+            )
+            pnoa_note.setWordWrap(True)
+            layout.addWidget(pnoa_note)
+            pnoa_products = list_pnoa_products()
+            pnoa_table = QTableWidget(len(pnoa_products), 5)
+            pnoa_table.setHorizontalHeaderLabels(
+                ["Product", "Access status", "Download unit", "Formats", "Coverage / limitations"]
+            )
+            for row, product in enumerate(pnoa_products):
+                values = (
+                    product.name, product.capability.value, product.download_unit,
+                    ", ".join(product.formats), product.coverage + " " + product.notes,
+                )
+                for col, value in enumerate(values):
+                    pnoa_table.setItem(row, col, QTableWidgetItem(value))
+            pnoa_table.resizeColumnsToContents()
+            pnoa_table.horizontalHeader().setStretchLastSection(True)
+            pnoa_table.setMaximumHeight(210)
+            layout.addWidget(pnoa_table)
             self.wms_output = QTextEdit()
             self.wms_output.setReadOnly(True)
             self.wms_output.setMaximumHeight(150)
