@@ -811,7 +811,7 @@ def main() -> int:
                 "Metadata discovery only: no features were downloaded and no coverage "
                 "claim is made for any saved project zone."
             )
-            self.catastro_output.setPlainText("\\n".join(lines))
+            self.catastro_output.setPlainText("\n".join(lines))
 
         def refresh_zones(self) -> None:
             try:
