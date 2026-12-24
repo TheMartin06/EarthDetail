@@ -77,3 +77,15 @@ def test_inventory_uses_canonical_acquired_on_manifest_field(tmp_path):
     result = build_zone_inventory("azabal", tmp_path)
     assert result["items"][0]["acquired_at"] == "2026-12-24"
     assert result["items"][0]["zone_id"] == "azabal"
+
+
+
+def test_inventory_supports_legacy_acquired_at_sidecar_field(tmp_path):
+    source = write_fc(tmp_path / "legacy.geojson")
+    source.with_suffix(".manifest.json").write_text(json.dumps({
+        "zone_id": "azabal", "provider": "Legacy source", "product": "Old extract",
+        "licence": "CC BY 4.0", "acquired_at": "2026-12-01",
+        "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+    }), encoding="utf-8")
+    result = build_zone_inventory("azabal", tmp_path)
+    assert result["items"][0]["acquired_at"] == "2026-12-01"
