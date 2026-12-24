@@ -17,6 +17,8 @@ def test_pnoa_products_distinguish_preview_and_download_search():
     annual = get_product("annual-mosaics")
     assert current.capability is PNOACapability.DOWNLOAD_SEARCH
     assert current.preview_endpoint == "https://www.ign.es/wms-inspire/pnoa-ma"
+    assert current.licence_url.startswith("https://www.ign.es/resources/licencia/")
+    assert "IGN" in current.attribution
     assert annual.capability is PNOACapability.DOWNLOAD_SEARCH
     assert "MTN25" in current.download_unit
 
