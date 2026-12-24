@@ -29,6 +29,8 @@ class PNOAProduct:
     capability: PNOACapability
     notes: str
     preview_endpoint: str | None = None
+    licence_url: str = "https://www.ign.es/resources/licencia/Condiciones_licenciaUso_IGN.pdf"
+    attribution: str = "© Instituto Geográfico Nacional (IGN) / PNOA"
 
 
 STATUS_PAGE = "https://pnoa.ign.es/pnoa-imagen/estado-del-proyecto"
