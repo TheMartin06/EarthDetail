@@ -191,6 +191,29 @@ def main() -> int:
             tabs.addTab(MapTab(zone_registry=self.registry), tr("Map viewer"))
             tabs.addTab(self._build_review_tab(), tr("Candidate review"))
             tabs.addTab(self._build_compare_tab(), tr("Source comparison"))
+            help_page = QWidget()
+            help_layout = QVBoxLayout(help_page)
+            help_text = QTextEdit()
+            help_text.setReadOnly(True)
+            help_text.setPlainText(
+                "EARTHDETAIL — GUÍA RÁPIDA\\n\\n"
+                "1. Zonas del proyecto: define las áreas que quieres estudiar.\\n"
+                "2. Catálogo de fuentes: consulta qué datos existen y qué conectores están realmente implementados.\\n"
+                "3. OpenStreetMap: consulta datos OSM de solo lectura mediante Overpass. No comprueba PNOA ni Catastro.\\n"
+                "4. Visor del mapa: superpone capas locales y fondos de ortofotografía. Los originales no se modifican.\\n"
+                "5. Revisión de propuestas: acepta o rechaza resultados con trazabilidad; aceptar no los publica en OSM.\\n"
+                "6. Comparación de fuentes: encuentra coincidencias y diferencias que requieren revisión.\\n"
+                "7. Revisión GeoJSON: valida archivos y genera informes.\\n\\n"
+                "TÉRMINOS: OSM = OpenStreetMap; Overpass = servicio de consulta OSM; "
+                "PNOA = ortofotografía aérea oficial de España; COG = GeoTIFF optimizado; "
+                "WMS = servicio de imágenes de mapa; WFS = servicio de entidades vectoriales; "
+                "CRS/EPSG = sistema de coordenadas; GeoJSON/GeoParquet = formatos geográficos.\\n\\n"
+                "Si Overpass devuelve HTTP 502/503/504, el servicio público puede estar saturado. "
+                "No se guarda nada si falla. Espera unos minutos antes de volver a intentarlo.\\n\\n"
+                "Consulta la guía completa en docs/GUI_GUIDE_ES.md."
+            )
+            help_layout.addWidget(help_text)
+            tabs.addTab(help_page, "Ayuda")
             self.setCentralWidget(tabs)
             if getattr(sys, "frozen", False):
                 QTimer.singleShot(1800, self.check_updates_automatically)
