@@ -17,6 +17,7 @@ from earthdetail.area import BoundingBox
 from earthdetail.overture import discover_latest_release, download_overture
 from earthdetail.overture_export import export_overture_geojson
 from earthdetail.catastro import inspect_catastro_wfs
+from earthdetail.catastro_download import download_catastro_gml
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -95,6 +96,13 @@ def _parser() -> argparse.ArgumentParser:
     catastro_inspect = catastro_sub.add_parser("inspect", help="Read GetCapabilities for one INSPIRE theme")
     catastro_inspect.add_argument("theme", choices=("parcels", "buildings", "addresses"))
     catastro_inspect.add_argument("--timeout", type=int, default=25)
+    catastro_download = catastro_sub.add_parser("download", help="Acquire bounded raw INSPIRE GML for a saved project zone")
+    catastro_download.add_argument("theme", choices=("parcels", "buildings", "addresses"))
+    catastro_download.add_argument("--registry", type=Path, required=True, help="Path to the project's zones.json registry")
+    catastro_download.add_argument("--zone", required=True, help="Existing project zone identifier")
+    catastro_download.add_argument("--output", type=Path, required=True, help="New .gml destination; existing files are never overwritten")
+    catastro_download.add_argument("--epsg", type=int, choices=(25829, 25830, 25831), help="ETRS89 / UTM zone; inferred from the zone longitude when omitted")
+    catastro_download.add_argument("--timeout", type=int, default=45)
 
     review = sub.add_parser("review", help="Manage local human review of candidate features")
     review.add_argument("--queue", type=Path, required=True, help="Path to review-queue.json")
@@ -197,6 +205,32 @@ def main() -> int:
                 "features": count,
                 "sha256": digest,
                 "raw_source_preserved": True,
+            }, ensure_ascii=False, indent=2))
+        elif args.command == "catastro" and args.catastro_command == "download":
+            registry = ZoneRegistry(args.registry)
+            zone = next((item for item in registry.list() if item.zone_id == args.zone), None)
+            if zone is None:
+                raise ValueError(f"Unknown project zone: {args.zone}")
+            bounds = BoundingBox(*zone.bounds)
+            epsg = args.epsg
+            if epsg is None:
+                longitude = (bounds.west + bounds.east) / 2
+                utm_zone = int((longitude + 180) // 6) + 1
+                epsg = 25800 + utm_zone
+            result = download_catastro_gml(
+                args.theme, bounds, args.output, zone_id=zone.zone_id,
+                epsg=epsg, timeout=args.timeout,
+            )
+            data, manifest, count, digest = result
+            print(json.dumps({
+                "data": str(data),
+                "manifest": str(manifest),
+                "theme": args.theme,
+                "zone": zone.zone_id,
+                "epsg": epsg,
+                "features": count,
+                "sha256": digest,
+                "raw_gml_preserved": True,
             }, ensure_ascii=False, indent=2))
         elif args.command == "catastro" and args.catastro_command == "inspect":
             result = inspect_catastro_wfs(args.theme, timeout=args.timeout)
