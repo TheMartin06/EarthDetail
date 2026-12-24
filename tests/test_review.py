@@ -101,3 +101,14 @@ def test_import_single_feature_rejects_invalid_geometry(tmp_path):
     with pytest.raises(ValueError, match="failed validation"):
         queue.import_feature(feature, "azabal-core", "source-a")
     assert queue.list() == ()
+
+
+def test_single_feature_identity_includes_zone_and_source(tmp_path):
+    queue = ReviewQueue(tmp_path / "review.json")
+    feature = sample()["features"][0]
+    first = queue.import_feature(feature, "azabal-core", "source-a")
+    second = queue.import_feature(feature, "azabal-core", "source-b")
+    third = queue.import_feature(feature, "neighbourhood", "source-a")
+    assert len({first.candidate_id, second.candidate_id, third.candidate_id}) == 3
+    assert {item.source for item in queue.list()} == {"source-a", "source-b"}
+    assert {item.zone_id for item in queue.list()} == {"azabal-core", "neighbourhood"}
