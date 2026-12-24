@@ -22,6 +22,7 @@ from earthdetail.wms import (
 from earthdetail.sources import SOURCE_CATALOGUE
 from earthdetail.catastro import inspect_catastro_wfs
 from earthdetail.catastro_download import download_catastro_gml
+from earthdetail.catastro_export import export_catastro_geojson
 from earthdetail.updater import (
     UpdateError, check_latest_release, current_version, download_and_stage, maybe_handoff,
 )
@@ -108,6 +109,17 @@ def main() -> int:
             except (OSError, RuntimeError, ValueError) as exc:
                 self.finished_download.emit(None, str(exc))
 
+    class CatastroExportWorker(QThread):
+        finished_export = Signal(object, object)
+        def __init__(self, source, destination, parent=None):
+            super().__init__(parent)
+            self.source, self.destination = source, destination
+        def run(self):
+            try:
+                self.finished_export.emit(export_catastro_geojson(self.source, self.destination), None)
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.finished_export.emit(None, str(exc))
+
     class CatastroWFSWorker(QThread):
         finished_inspection = Signal(object, object)
         def __init__(self, theme: str, parent=None) -> None:
@@ -134,6 +146,7 @@ def main() -> int:
             self.wms_worker = None
             self.catastro_worker = None
             self.catastro_download_worker = None
+            self.catastro_export_worker = None
             self.last_osm_result: OSMDiscovery | None = None
 
             tabs = QTabWidget()
@@ -681,6 +694,9 @@ def main() -> int:
             self.catastro_download_button = QPushButton("Download raw GML…")
             self.catastro_download_button.clicked.connect(self.run_catastro_download)
             download_row.addWidget(self.catastro_download_button)
+            self.catastro_export_button = QPushButton("Prepare map layer")
+            self.catastro_export_button.clicked.connect(self.run_catastro_export)
+            download_row.addWidget(self.catastro_export_button)
             layout.addLayout(download_row)
             self.catastro_output = QTextEdit()
             self.catastro_output.setReadOnly(True)
@@ -857,6 +873,37 @@ def main() -> int:
                 f"\nDownload complete.\nRaw GML: {data}\nManifest: {manifest}\n"
                 f"Feature members: {count}\nSHA-256: {digest}\n"
                 "Map conversion remains a separate processing step."
+            )
+
+        def run_catastro_export(self) -> None:
+            zone = self.catastro_zone.currentData()
+            if zone is None:
+                QMessageBox.information(self, "Catastro map layer", "Create a project zone first.")
+                return
+            if self.catastro_export_worker is not None and self.catastro_export_worker.isRunning():
+                return
+            theme = self.catastro_theme.currentData()
+            source = _project_data_dir() / "data" / "raw" / "catastro" / zone.zone_id / f"{zone.zone_id}-{theme}.gml"
+            destination = _project_data_dir() / "data" / "processed" / "catastro" / zone.zone_id / f"{zone.zone_id}-{theme}.geojson"
+            if not source.is_file():
+                QMessageBox.information(self, "Catastro map layer", f"No raw GML was found. Download it first.\n{source}")
+                return
+            self.catastro_export_button.setEnabled(False)
+            self.catastro_output.append("\nPreparing verified GeoJSON map layer…")
+            self.catastro_export_worker = CatastroExportWorker(source, destination, self)
+            self.catastro_export_worker.finished_export.connect(self.catastro_export_finished)
+            self.catastro_export_worker.finished.connect(lambda: self.catastro_export_button.setEnabled(True))
+            self.catastro_export_worker.start()
+
+        def catastro_export_finished(self, result, error) -> None:
+            if error:
+                self.catastro_output.append(f"\nMap conversion failed: {error}")
+                return
+            data, manifest, count, digest = result
+            self.catastro_output.append(
+                f"\nMap-ready layer created.\nGeoJSON: {data}\nManifest: {manifest}\n"
+                f"Features: {count}\nSHA-256: {digest}\n"
+                "Add this GeoJSON as a layer in the Map viewer. Raw GML remains unchanged."
             )
 
         def run_catastro_inspection(self) -> None:
