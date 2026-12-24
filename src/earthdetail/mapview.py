@@ -347,6 +347,21 @@ class OvertureMapExportWorker(QThread):
             self.finished_export.emit(None, str(exc))
 
 
+class LocalCOGPreviewWorker(QThread):
+    finished_preview = Signal(object, object)
+
+    def __init__(self, source: str, parent=None):
+        super().__init__(parent)
+        self.source = source
+
+    def run(self):
+        try:
+            from earthdetail.pnoa_raster import render_cog_preview
+            self.finished_preview.emit(render_cog_preview(self.source), None)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.finished_preview.emit(None, str(exc))
+
+
 class MapTab(QWidget):
     """Multi-source local map workspace with a persistent, independent layer list."""
 
@@ -371,7 +386,10 @@ class MapTab(QWidget):
         buttons = QHBoxLayout()
         open_geo = QPushButton("Add GeoJSON layer…")
         open_osm = QPushButton("Add OSM snapshot layer…")
-        pnoa = QPushButton("Load PNOA background…")
+        pnoa = QPushButton("Load PNOA WMS background…")
+        local_cog = QPushButton("Open local PNOA COG…")
+        self.local_cog_button = local_cog
+        local_cog.clicked.connect(self.load_local_pnoa_cog)
         fit = QPushButton("Zoom to data")
         clear = QPushButton("Clear map")
         overture_export = QPushButton("Prepare Overture GeoParquet layer…")
@@ -380,7 +398,7 @@ class MapTab(QWidget):
         save_pnoa = QPushButton("Save PNOA image + georeference…")
         save_pnoa.setEnabled(False)
         self.save_pnoa_button = save_pnoa
-        for button in (open_geo, open_osm, overture_export, pnoa, save_pnoa, fit, clear):
+        for button in (open_geo, open_osm, overture_export, pnoa, local_cog, save_pnoa, fit, clear):
             buttons.addWidget(button)
         layout.addLayout(buttons)
         self.layer_list = QListWidget()
@@ -418,6 +436,7 @@ class MapTab(QWidget):
         self.wms_worker = None
         self.wms_capabilities_worker = None
         self.overture_export_worker = None
+        self.local_cog_worker = None
         self._pnoa_result = None
         self.pending_wms_bbox = None
         open_geo.clicked.connect(lambda: self.add_local_file(False))
@@ -667,6 +686,43 @@ class MapTab(QWidget):
             self.refresh_layer_list()
         except (OSError, ValueError, KeyError, StopIteration, json.JSONDecodeError) as exc:
             QMessageBox.warning(self, "Could not reload layer", str(exc))
+
+    def load_local_pnoa_cog(self):
+        source, _ = QFileDialog.getOpenFileName(
+            self, "Open local PNOA GeoTIFF/COG", "",
+            "GeoTIFF / Cloud Optimized GeoTIFF (*.tif *.tiff)"
+        )
+        if not source:
+            return
+        if self.local_cog_worker is not None and self.local_cog_worker.isRunning():
+            return
+        self.local_cog_button.setEnabled(False)
+        self.status.setText("Reading a bounded preview from the local COG; original raster remains untouched…")
+        self.local_cog_worker = LocalCOGPreviewWorker(source, self)
+        self.local_cog_worker.finished_preview.connect(self.local_cog_preview_finished)
+        self.local_cog_worker.finished.connect(
+            lambda: self.local_cog_button.setEnabled(True)
+        )
+        self.local_cog_worker.start()
+
+    def local_cog_preview_finished(self, result, error):
+        if error:
+            self.status.setText("Local COG preview failed.")
+            QMessageBox.warning(self, "Local PNOA COG", str(error))
+            return
+        try:
+            self.map.set_background_image(
+                result.image_bytes, result.bbox,
+                "Source: IGN/CNIG PNOA · local COG preview · consult product metadata for reuse terms",
+            )
+            self.status.setText(
+                f"Local PNOA COG preview · {result.path.name} · "
+                f"source {result.source_width}×{result.source_height} · "
+                f"preview {result.width}×{result.height} · {result.crs} · "
+                "original raster unchanged; display stretch is for visualisation only."
+            )
+        except ValueError as exc:
+            QMessageBox.warning(self, "Local PNOA COG", str(exc))
 
     def load_pnoa_background(self):
         values = None
