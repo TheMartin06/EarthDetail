@@ -129,3 +129,15 @@ def test_download_rejects_mismatched_utm_zone_before_network(tmp_path, monkeypat
             "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
             tmp_path / "bad.gml", zone_id="azabal", epsg=25830,
         )
+
+def test_download_rejects_utf16_xml_before_entity_parsing(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    # A byte-level ASCII scan can miss declarations in UTF-16 payloads.
+    payload = '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE x [<!ENTITY e "x">]><FeatureCollection/>'.encode("utf-16")
+    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
+    with pytest.raises(RuntimeError, match="UTF-8 encoding"):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+            tmp_path / "utf16.gml", zone_id="azabal", epsg=25829,
+        )
+
