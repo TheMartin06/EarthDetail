@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, QPointF
-from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QPolygonF
+from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QPolygonF, QImage, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QGraphicsScene, QGraphicsView, QHBoxLayout,
     QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget,
@@ -28,6 +28,9 @@ class GeoMapView(QGraphicsView):
         self.setBackgroundBrush(QBrush(QColor("#20272d")))
         self.setMinimumHeight(420)
         self._extent = None
+        self._background_image: QImage | None = None
+        self._background_bbox: tuple[float, float, float, float] | None = None
+        self._background_attribution = ""
         self._layers: dict[str, list[tuple[str, list[tuple[float, float]]]]] = {}
         self._visibility = {"buildings": True, "roads": True, "water": True, "other": True}
 
@@ -43,9 +46,34 @@ class GeoMapView(QGraphicsView):
         self._visibility[name] = visible
         self.redraw()
 
+    def set_background_image(
+        self, image_bytes: bytes, bbox: tuple[float, float, float, float],
+        attribution: str = "",
+    ) -> None:
+        """Set a georeferenced north-up background image in WGS84."""
+        image = QImage.fromData(image_bytes)
+        if image.isNull():
+            raise ValueError("Background data is not a supported image.")
+        west, south, east, north = bbox
+        if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+            raise ValueError("Background extent must be a valid WGS84 bbox.")
+        self._background_image = image
+        self._background_bbox = tuple(float(value) for value in bbox)
+        self._background_attribution = attribution.strip()
+        self.redraw()
+
+    def clear_background_image(self) -> None:
+        self._background_image = None
+        self._background_bbox = None
+        self._background_attribution = ""
+        self.redraw()
+
     def clear_layers(self):
         self._layers.clear()
         self._extent = None
+        self._background_image = None
+        self._background_bbox = None
+        self._background_attribution = ""
         self.scene().clear()
 
     def fit_data(self):
@@ -56,6 +84,9 @@ class GeoMapView(QGraphicsView):
         self.scene().clear()
         all_points = [p for features in self._layers.values()
                       for _, coords in features for p in coords]
+        if self._background_bbox is not None:
+            west, south, east, north = self._background_bbox
+            all_points.extend([(west, south), (east, north)])
         if not all_points:
             self.scene().setSceneRect(0, 0, 900, 520)
             self.scene().addText("Open a GeoJSON file or saved OSM snapshot to view local features.")
@@ -88,6 +119,19 @@ class GeoMapView(QGraphicsView):
         "source_b": ("#55a9d6", 2.2, False),
         "selected_feature": ("#ffe066", 4.0, False),
         }
+        if self._background_image is not None and self._background_bbox is not None:
+            west, south, east, north = self._background_bbox
+            top_left = project((west, north))
+            bottom_right = project((east, south))
+            pixmap = QPixmap.fromImage(self._background_image).scaled(
+                max(1, round(bottom_right.x() - top_left.x())),
+                max(1, round(bottom_right.y() - top_left.y())),
+                Qt.AspectRatioMode.IgnoreAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            background_item = self.scene().addPixmap(pixmap)
+            background_item.setPos(top_left)
+            background_item.setZValue(-1000)
         for layer, features in self._layers.items():
             if not self._visibility.get(layer, True):
                 continue
