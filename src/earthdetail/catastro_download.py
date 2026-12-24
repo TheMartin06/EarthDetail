@@ -69,6 +69,14 @@ def download_catastro_gml(
         raise ValueError("Raw Catastro response must be saved as .gml or .xml.")
     if target.exists():
         raise FileExistsError(f"Refusing to overwrite existing source data: {target}")
+    manifest_path = target.with_name(target.stem + ".manifest.json")
+    if manifest_path.exists():
+        raise FileExistsError(f"Refusing to overwrite existing provenance manifest: {manifest_path}")
+    expected_epsg = 25800 + int(((bounds.west + bounds.east) / 2 + 180) // 6) + 1
+    if epsg != expected_epsg:
+        raise ValueError(
+            f"EPSG:{epsg} does not match the AOI centre's UTM zone (EPSG:{expected_epsg})."
+        )
 
     bbox = _projected_bbox(bounds, epsg)
     width, height = bbox[2] - bbox[0], bbox[3] - bbox[1]
@@ -155,7 +163,6 @@ def download_catastro_gml(
             "The service may return fewer features if its data coverage is incomplete",
         ),
     )
-    manifest_path = target.with_name(target.stem + ".manifest.json")
     try:
         write_manifest(manifest, manifest_path)
     except Exception:
