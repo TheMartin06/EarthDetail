@@ -41,3 +41,10 @@ def test_area_is_explicitly_wgs84():
     assert area.to_dict()["crs"] == "EPSG:4326"
     with pytest.raises(ValueError, match="EPSG:4326"):
         AreaOfInterest("bad", "Bad", area.bounds, crs="EPSG:25829")
+
+
+
+@pytest.mark.parametrize("bounds", [None, {}, "0,0,1,1"])
+def test_area_rejects_non_bounding_box_bounds(bounds):
+    with pytest.raises(ValueError, match="bounds must be a BoundingBox"):
+        AreaOfInterest("invalid", "Invalid", bounds)

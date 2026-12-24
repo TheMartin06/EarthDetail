@@ -68,6 +68,8 @@ class AreaOfInterest:
             raise ValueError("area_id must be a non-empty string")
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("name must be a non-empty string")
+        if not isinstance(self.bounds, BoundingBox):
+            raise ValueError("bounds must be a BoundingBox in EPSG:4326")
         if self.crs != "EPSG:4326":
             raise ValueError("AreaOfInterest bounds must use EPSG:4326")
 
