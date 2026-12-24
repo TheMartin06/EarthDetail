@@ -1,0 +1,34 @@
+# Map workspace
+
+The local map viewer supports independent vector layers and an optional PNOA
+WMS background.
+
+## Layer management
+
+Each imported GeoJSON or saved OSM snapshot is registered in the project's
+`layers.json` file. The registry stores the source path, layer name, visibility,
+opacity and draw order. It does not copy, edit or delete the original source.
+
+- Toggle visibility with the layer-list checkbox.
+- Adjust the selected layer's opacity with the percentage slider.
+- Move the selected layer up or down to change its draw order.
+- Reload a layer from its original file.
+- Remove a layer to detach it from the project; the source file remains intact.
+
+Visibility, opacity and order persist across application restarts. Layer order
+in the list is reflected in the map's z-order. Missing source files remain
+registered and can be reattached/reloaded when available.
+
+## PNOA background
+
+The PNOA WMS background is independent from vector layers. It can be saved as a
+georeferenced PNG with a PGW world file and a provenance manifest. It remains
+a bounded WMS image response rather than a full-resolution source download.
+
+## Current limitations
+
+The renderer is intended for local pilot-scale work, not yet a high-performance
+global GIS. It flattens multipart geometry for display and does not yet expose
+full attribute tables, per-feature styling, raster tile pyramids, or a spatial
+index. The Overture and Catastro connectors currently prepare map-ready
+GeoJSON derivatives which can be added as independent layers.
