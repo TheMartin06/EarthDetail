@@ -21,6 +21,8 @@ registered and can be reattached/reloaded when available.
 
 ## PNOA background
 
+Acquired Overture GeoParquet can be turned into a map layer directly from the map toolbar using **Prepare Overture GeoParquet layer…**. Select the raw extract and a new GeoJSON destination. EarthDetail verifies the sibling acquisition manifest and SHA-256, creates a separate derivative with inherited licence/attribution, then adds it as an independent layer. The conversion runs in a worker thread; the raw GeoParquet remains unchanged. This action requires the optional Overture map dependencies (bundled in Windows CI builds).
+
 The PNOA WMS background is independent from vector layers. It can be saved as a
 georeferenced PNG with a PGW world file and a provenance manifest. It remains
 a bounded WMS image response rather than a full-resolution source download.
@@ -31,5 +33,6 @@ The renderer aggregates geometry into one graphics item per layer to reduce
 Qt scene overhead for dense buildings and roads. It is still intended for local
 pilot-scale work, not a high-performance global GIS. It flattens multipart
 geometry for display and does not yet expose full attribute tables, per-feature
-styling, raster tile pyramids, or a spatial index. The Overture and Catastro connectors currently prepare map-ready
-GeoJSON derivatives which can be added as independent layers.
+styling, raster tile pyramids, or a spatial index. The Overture and Catastro connectors prepare provenance-verified map-ready
+GeoJSON derivatives which can be added as independent layers. Full raster COG
+viewing, tiled raster pyramids and per-feature attribute inspection remain future work.
