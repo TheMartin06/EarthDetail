@@ -15,9 +15,6 @@ MAX_SOURCE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_FEATURES = 1_000_000
 
 
-@dataclass_placeholder = None
-
-
 def export_overture_geojson(
     source: str | Path,
     destination: str | Path,
@@ -59,8 +56,6 @@ def export_overture_geojson(
         )
     if frame.empty:
         raise ValueError("GeoParquet source contains no features.")
-    if frame.geometry.name not in frame.columns:
-        raise ValueError("GeoParquet source has no active geometry column.")
     if frame.crs is None:
         raise ValueError("GeoParquet source has no declared CRS; refusing to guess.")
     try:
@@ -74,7 +69,6 @@ def export_overture_geojson(
         raise FileExistsError(f"Temporary export path already exists: {temporary}")
     try:
         frame.to_file(temporary, driver="GeoJSON", index=False)
-        # Ensure a standards-compatible FeatureCollection and valid JSON before publish.
         with temporary.open("r", encoding="utf-8") as handle:
             payload = json.load(handle)
         if payload.get("type") != "FeatureCollection" or not isinstance(payload.get("features"), list):
