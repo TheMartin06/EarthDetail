@@ -146,3 +146,26 @@ def test_build_source_metadata_rejects_invalid_side(tmp_path):
     source.write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="source_side"):
         build_source_metadata(source, "C")
+
+
+
+def test_manifest_round_trip_preserves_optional_zone_id(tmp_path):
+    path = tmp_path / "manifest.json"
+    original = sample_manifest(zone_id="azabal")
+    write_manifest(original, path)
+    restored = read_manifest(path)
+    assert restored.zone_id == "azabal"
+    assert json.loads(path.read_text(encoding="utf-8"))["zone_id"] == "azabal"
+
+
+def test_legacy_manifest_without_zone_id_remains_readable(tmp_path):
+    path = tmp_path / "legacy.json"
+    data = sample_manifest().to_dict()
+    data.pop("zone_id", None)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert read_manifest(path).zone_id is None
+
+
+def test_manifest_rejects_empty_zone_id():
+    with pytest.raises(ValueError, match="zone_id"):
+        sample_manifest(zone_id=" ")
