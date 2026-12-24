@@ -239,10 +239,10 @@ def main() -> int:
         def _build_zones_tab(self) -> QWidget:
             page = QWidget()
             layout = QVBoxLayout(page)
-            intro = QLabel(
+            intro = QLabel(tr(
                 "Zones are cumulative project records. Adding or updating one never deletes "
                 "other zones. Bounds use WGS84: west, south, east, north."
-            )
+            ))
             intro.setWordWrap(True)
             layout.addWidget(intro)
             self.zone_table = QTableWidget(0, 5)
@@ -266,11 +266,11 @@ def main() -> int:
         def _build_compare_tab(self) -> QWidget:
             page = QWidget()
             layout = QVBoxLayout(page)
-            note = QLabel(
+            note = QLabel(tr(
                 "Compare two local WGS84 GeoJSON FeatureCollections. Exact geometry matches, "
                 "possible spatial candidates and unmatched features are listed below. "
                 "This is a screening tool, not proof of completeness or equivalence."
-            )
+            ))
             note.setWordWrap(True)
             layout.addWidget(note)
             self.compare_left = ""
@@ -320,10 +320,10 @@ def main() -> int:
             layout.addWidget(self.compare_map, 1)
             self.compare_map_status = QLabel(tr("Map preview is local and read-only."))
             layout.addWidget(self.compare_map_status)
-            inventory_note = QLabel(
+            inventory_note = QLabel(tr(
                 "Individual features from the last successful comparison. Select one to add "
                 "it to the human review queue; this does not accept or export it."
-            )
+            ))
             inventory_note.setWordWrap(True)
             layout.addWidget(inventory_note)
             self.compare_inventory_table = QTableWidget(0, 4)
@@ -534,10 +534,10 @@ def main() -> int:
         def _build_review_tab(self) -> QWidget:
             page = QWidget()
             layout = QVBoxLayout(page)
-            note = QLabel(
+            note = QLabel(tr(
                 "Import candidate GeoJSON, inspect the queue and record an explicit human decision. "
                 "Only accepted candidates can be exported; nothing is uploaded to OSM."
-            )
+            ))
             note.setWordWrap(True)
             layout.addWidget(note)
             self.review_queue = ReviewQueue(_project_data_dir() / "review-queue.json")
@@ -714,10 +714,10 @@ def main() -> int:
         def _build_sources_tab(self) -> QWidget:
             page = QWidget()
             layout = QVBoxLayout(page)
-            note = QLabel(
+            note = QLabel(tr(
                 "Source catalogue plus explicit live capability checks. A successful service "
                 "inspection does not prove coverage in a project zone or mean data has been downloaded."
-            )
+            ))
             note.setWordWrap(True)
             layout.addWidget(note)
             pnoa_buttons = QHBoxLayout()
@@ -728,11 +728,11 @@ def main() -> int:
             pnoa_buttons.addWidget(latest)
             pnoa_buttons.addWidget(historical)
             layout.addLayout(pnoa_buttons)
-            pnoa_note = QLabel(
+            pnoa_note = QLabel(tr(
                 "PNOA product catalogue. This is product-level coverage, not confirmation "
                 "that a specific tile exists for the selected project zone. Exact tile "
                 "availability must be checked in the CNIG download centre."
-            )
+            ))
             pnoa_note.setWordWrap(True)
             layout.addWidget(pnoa_note)
             pnoa_products = list_pnoa_products()
@@ -753,10 +753,10 @@ def main() -> int:
             pnoa_table.horizontalHeader().setStretchLastSection(True)
             pnoa_table.setMaximumHeight(210)
             layout.addWidget(pnoa_table)
-            status_note = QLabel(
+            status_note = QLabel(tr(
                 "Published regional PNOA status snapshot (not an exact tile footprint). "
                 "For a selected zone, confirm the MTN25 sheet and its metadata in CNIG."
-            )
+            ))
             status_note.setWordWrap(True)
             layout.addWidget(status_note)
             regional_status = list_pnoa_status()
