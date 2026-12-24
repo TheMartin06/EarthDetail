@@ -8,6 +8,7 @@ from pathlib import Path
 
 from earthdetail.geojson import load_geojson, validate_geojson
 from earthdetail.compare import compare_geojson
+from earthdetail.comparison_report import render_comparison_report
 from earthdetail.mapview import MapTab
 from earthdetail.report import render_report
 from earthdetail.review import ReviewQueue
@@ -170,16 +171,22 @@ def main() -> int:
             layout.addWidget(note)
             self.compare_left = ""
             self.compare_right = ""
+            self.comparison_report = ""
             buttons = QHBoxLayout()
             self.compare_left_button = QPushButton("Choose source A…")
             self.compare_right_button = QPushButton("Choose source B…")
             run = QPushButton("Compare sources")
+            save = QPushButton("Save comparison report…")
+            save.setEnabled(False)
+            self.compare_save_button = save
+            save.clicked.connect(self.save_comparison_report)
             self.compare_left_button.clicked.connect(lambda: self.choose_compare_file("left"))
             self.compare_right_button.clicked.connect(lambda: self.choose_compare_file("right"))
             run.clicked.connect(self.run_source_comparison)
             buttons.addWidget(self.compare_left_button)
             buttons.addWidget(self.compare_right_button)
             buttons.addWidget(run)
+            buttons.addWidget(save)
             layout.addLayout(buttons)
             self.compare_output = QTextEdit()
             self.compare_output.setReadOnly(True)
@@ -210,31 +217,32 @@ def main() -> int:
                     load_geojson(Path(self.compare_left)),
                     load_geojson(Path(self.compare_right)),
                 )
-                summary = {
-                    "source_a": self.compare_left,
-                    "source_b": self.compare_right,
-                    "features_a": result.left_count,
-                    "features_b": result.right_count,
-                    "exact_matches": [
-                        {"source_a": item.left_id, "source_b": item.right_id,
-                         "type": item.match_type, "overlap": item.overlap_ratio}
-                        for item in result.exact_matches
-                    ],
-                    "possible_matches": [
-                        {"source_a": item.left_id, "source_b": item.right_id,
-                         "type": item.match_type, "overlap": item.overlap_ratio,
-                         "envelope_distance_m": item.envelope_distance_m}
-                        for item in result.possible_matches
-                    ],
-                    "only_in_source_a": list(result.left_only),
-                    "only_in_source_b": list(result.right_only),
-                    "limitations": result.to_dict()["limitations"],
-                }
-                self.compare_output.setPlainText(
-                    json.dumps(summary, ensure_ascii=False, indent=2)
+                self.comparison_report = render_comparison_report(
+                    result, Path(self.compare_left).name, Path(self.compare_right).name
                 )
+                self.compare_output.setMarkdown(self.comparison_report)
+                self.compare_save_button.setEnabled(True)
             except (OSError, ValueError) as exc:
                 QMessageBox.warning(self, "Comparison failed", str(exc))
+
+        def save_comparison_report(self) -> None:
+            if not self.comparison_report:
+                QMessageBox.information(
+                    self, "Source comparison", "Run a comparison before saving a report."
+                )
+                return
+            name, _ = QFileDialog.getSaveFileName(
+                self, "Save comparison report", "earthdetail-comparison.md",
+                "Markdown (*.md)"
+            )
+            if not name:
+                return
+            try:
+                Path(name).write_text(self.comparison_report, encoding="utf-8")
+            except OSError as exc:
+                QMessageBox.warning(self, "Could not save comparison report", str(exc))
+                return
+            QMessageBox.information(self, "Source comparison", f"Report saved: {name}")
 
         def _build_review_tab(self) -> QWidget:
             page = QWidget()
