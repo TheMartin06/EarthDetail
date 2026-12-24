@@ -44,6 +44,7 @@ class Candidate:
     created_at: str = ""
     updated_at: str = ""
     history: tuple[ReviewEvent, ...] = field(default_factory=tuple)
+    source_metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for name in ("candidate_id", "zone_id", "source"):
@@ -56,6 +57,9 @@ class Candidate:
             raise ValueError("properties and geometry must be JSON objects")
         _json_value(self.properties)
         _json_value(self.geometry)
+        if not isinstance(self.source_metadata, dict):
+            raise ValueError("source_metadata must be a JSON object")
+        _json_value(self.source_metadata)
         if not self.geometry.get("type") or "coordinates" not in self.geometry:
             raise ValueError("geometry must contain type and coordinates")
 
@@ -131,7 +135,10 @@ class ReviewQueue:
         self._write(tuple(existing.values()))
         return added
 
-    def import_feature(self, feature: dict[str, Any], zone_id: str, source: str) -> Candidate:
+    def import_feature(
+        self, feature: dict[str, Any], zone_id: str, source: str,
+        source_metadata: dict[str, Any] | None = None,
+    ) -> Candidate:
         """Import one validated GeoJSON Feature for explicit human review.
 
         Re-importing the same feature for the same zone/source returns the existing
@@ -165,6 +172,7 @@ class ReviewQueue:
             candidate_id, zone_id, source, properties, geometry,
             created_at=now, updated_at=now,
             history=(ReviewEvent("proposed", now, "Imported as a single feature for human review"),),
+            source_metadata=source_metadata or {},
         )
         existing[candidate_id] = candidate
         self._write(tuple(existing.values()))
@@ -187,6 +195,7 @@ class ReviewQueue:
             current.properties, current.geometry, status,
             current.created_at, now,
             current.history + (ReviewEvent(status, now, note.strip()),),
+            current.source_metadata,
         )
         records[candidate_id] = updated
         self._write(tuple(records.values()))
@@ -201,7 +210,8 @@ class ReviewQueue:
                 {"type": "Feature", "id": item.candidate_id,
                  "properties": {**item.properties, "_earthdetail": {
                      "candidate_id": item.candidate_id, "zone_id": item.zone_id,
-                     "source": item.source, "review_status": item.status,
+                     "source": item.source, "source_metadata": item.source_metadata,
+                     "review_status": item.status,
                      "reviewed_at": item.updated_at,
                      "review_history": [asdict(event) for event in item.history],
                  }}, "geometry": item.geometry}
@@ -253,6 +263,7 @@ def _candidate_from_dict(value: object) -> Candidate:
             value["candidate_id"], value["zone_id"], value["source"],
             value["properties"], value["geometry"], value.get("status", "proposed"),
             value.get("created_at", ""), value.get("updated_at", ""), history,
+            value.get("source_metadata", {}),
         )
     except (KeyError, TypeError) as exc:
         raise ValueError(f"Invalid review queue entry: {exc}") from exc
