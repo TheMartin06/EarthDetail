@@ -47,3 +47,11 @@ def test_map_controls_are_translated():
 
     assert tr("Open local PNOA COG…") == "Abrir ortofoto PNOA local (COG)…"
     assert tr("Selected layer opacity:") == "Opacidad de la capa seleccionada:"
+
+
+
+def test_map_workspace_intro_is_in_spanish():
+    assert "Espacio de trabajo cartográfico" in tr(
+        "Multi-source map workspace · add several local WGS84 datasets, toggle each layer "
+        "independently and keep the original files unchanged."
+    )
