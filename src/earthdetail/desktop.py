@@ -248,7 +248,7 @@ def main() -> int:
             self.compare_save_button.setEnabled(False)
             self.compare_map.clear_layers()
             self.compare_map_status.setText(
-                "Sources changed. Run comparison and preview again; previous results were cleared."
+                "Comparison results cleared. Run comparison and preview to inspect the current sources."
             )
 
         def highlight_selected_comparison_feature(self) -> None:
@@ -306,6 +306,8 @@ def main() -> int:
                     self, "Source comparison", "Choose both GeoJSON source files first."
                 )
                 return
+            # Never leave a previous successful result visible if a rerun fails.
+            self.clear_comparison_state()
             try:
                 left = load_geojson(Path(self.compare_left))
                 right = load_geojson(Path(self.compare_right))
