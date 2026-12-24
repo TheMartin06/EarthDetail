@@ -8,6 +8,7 @@ from pathlib import Path
 
 from earthdetail.geojson import load_geojson, validate_geojson
 from earthdetail.compare import compare_geojson
+from earthdetail.inventory import build_feature_inventory
 from earthdetail.comparison_report import render_comparison_report
 from earthdetail.mapview import GeoMapView, MapTab, geojson_overlay_features
 from earthdetail.report import render_report
@@ -172,6 +173,7 @@ def main() -> int:
             self.compare_left = ""
             self.compare_right = ""
             self.comparison_report = ""
+            self.comparison_inventory: tuple[dict, ...] = ()
             buttons = QHBoxLayout()
             self.compare_left_button = QPushButton("Choose source A…")
             self.compare_right_button = QPushButton("Choose source B…")
@@ -215,6 +217,23 @@ def main() -> int:
             layout.addWidget(self.compare_map, 1)
             self.compare_map_status = QLabel("Map preview is local and read-only.")
             layout.addWidget(self.compare_map_status)
+            inventory_note = QLabel(
+                "Individual features from the last successful comparison. Select one to add "
+                "it to the human review queue; this does not accept or export it."
+            )
+            inventory_note.setWordWrap(True)
+            layout.addWidget(inventory_note)
+            self.compare_inventory_table = QTableWidget(0, 4)
+            self.compare_inventory_table.setHorizontalHeaderLabels(
+                ["Source", "Feature ID", "Geometry", "Properties"]
+            )
+            self.compare_inventory_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+            self.compare_inventory_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+            self.compare_inventory_table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(self.compare_inventory_table, 1)
+            queue_selected = QPushButton("Add selected feature to review queue…")
+            queue_selected.clicked.connect(self.queue_selected_comparison_feature)
+            layout.addWidget(queue_selected)
             return page
 
         def choose_compare_file(self, side: str) -> None:
@@ -237,12 +256,27 @@ def main() -> int:
                 )
                 return
             try:
+                left = load_geojson(Path(self.compare_left))
+                right = load_geojson(Path(self.compare_right))
                 result = compare_geojson(
-                    load_geojson(Path(self.compare_left)),
-                    load_geojson(Path(self.compare_right)),
+                    left, right,
                     threshold=self.compare_threshold.value(),
                     max_distance_m=self.compare_distance.value(),
                 )
+                self.comparison_inventory = build_feature_inventory(left, right)
+                self.compare_inventory_table.setRowCount(len(self.comparison_inventory))
+                for row, item in enumerate(self.comparison_inventory):
+                    values = (
+                        f"Source {item['side']}", item["feature_id"],
+                        item["geometry_type"],
+                        ", ".join(
+                            f"{key}={value}" for key, value in item["properties"].items()
+                        ),
+                    )
+                    for column, value in enumerate(values):
+                        self.compare_inventory_table.setItem(
+                            row, column, QTableWidgetItem(str(value))
+                        )
                 self.comparison_report = render_comparison_report(
                     result, Path(self.compare_left).name, Path(self.compare_right).name
                 )
@@ -250,6 +284,44 @@ def main() -> int:
                 self.compare_save_button.setEnabled(True)
             except (OSError, ValueError) as exc:
                 QMessageBox.warning(self, "Comparison failed", str(exc))
+
+        def queue_selected_comparison_feature(self) -> None:
+            row = self.compare_inventory_table.currentRow()
+            if row < 0 or row >= len(self.comparison_inventory):
+                QMessageBox.information(
+                    self, "Candidate review", "Select an individual feature from the inventory first."
+                )
+                return
+            zones = self.registry.list()
+            if not zones:
+                QMessageBox.information(
+                    self, "Candidate review", "Create a project zone before queuing a feature."
+                )
+                return
+            zone_names = [f"{zone.name} ({zone.zone_id})" for zone in zones]
+            selected, ok = QInputDialog.getItem(
+                self, "Candidate zone", "Assign selected feature to zone:", zone_names, 0, False
+            )
+            if not ok:
+                return
+            zone = zones[zone_names.index(selected)]
+            item = self.comparison_inventory[row]
+            source_path = self.compare_left if item["side"] == "A" else self.compare_right
+            source_label = f"comparison-{item['side']}:{Path(source_path).name}"
+            try:
+                candidate = self.review_queue.import_feature(
+                    item["feature"], zone.zone_id, source_label
+                )
+            except (OSError, ValueError) as exc:
+                QMessageBox.warning(self, "Candidate review", str(exc))
+                return
+            self.refresh_review_queue()
+            QMessageBox.information(
+                self, "Candidate queued",
+                f"Feature {item['feature_id']} from source {item['side']} is now "
+                f"proposed for human review.\nCandidate ID: {candidate.candidate_id}\n"
+                "No decision has been made and no data has been uploaded."
+            )
 
         def preview_comparison_map(self) -> None:
             if not self.compare_left or not self.compare_right:
