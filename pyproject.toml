@@ -19,6 +19,7 @@ desktop = ["PySide6>=6.7"]
 overture = ["overturemaps>=2.2.0,<3"]
 overture-map = ["overturemaps>=2.2.0,<3", "geopandas>=1.0"]
 catastro = ["pyproj>=3.6"]
+catastro-map = ["pyproj>=3.6", "geopandas>=1.0", "pyogrio>=0.9"]
 
 [project.scripts]
 earthdetail = "earthdetail.cli:main"
