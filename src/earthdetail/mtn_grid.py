@@ -58,6 +58,8 @@ def _shapefile_members(source: Path, layer: str | None) -> list[str | None]:
             raise ValueError("MTN grid archive contains too many entries.")
         if any(item.file_size > MAX_ARCHIVE_BYTES for item in members):
             raise ValueError("MTN grid archive contains an oversized member.")
+        if sum(item.file_size for item in members) > MAX_ARCHIVE_BYTES:
+            raise ValueError("MTN grid archive expands beyond the 20 MiB safety limit.")
         shapefiles = [
             item.filename for item in members
             if item.filename.lower().endswith(".shp")
