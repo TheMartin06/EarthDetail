@@ -100,3 +100,49 @@ def test_verify_source_rejects_changed_file(tmp_path):
     manifest = sample_manifest(sha256="b" * 64)
     with pytest.raises(ValueError, match="checksum mismatch"):
         verify_source(manifest, path)
+
+
+def test_build_source_metadata_without_sidecar_keeps_manifest_unknown(tmp_path):
+    from earthdetail.manifest import build_source_metadata
+
+    source = tmp_path / "dataset.geojson"
+    source.write_text('{"type":"FeatureCollection","features":[]}', encoding="utf-8")
+    metadata = build_source_metadata(source, "A")
+    assert metadata["source_side"] == "A"
+    assert metadata["source_file"] == str(source.resolve())
+    assert metadata["source_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
+    assert metadata["manifest_file"] is None
+    assert metadata["manifest"] is None
+
+
+def test_build_source_metadata_verifies_and_attaches_sidecar(tmp_path):
+    from earthdetail.manifest import build_source_metadata
+
+    source = tmp_path / "dataset.geojson"
+    source.write_text('{"type":"FeatureCollection","features":[]}', encoding="utf-8")
+    manifest = sample_manifest(sha256=hashlib.sha256(source.read_bytes()).hexdigest())
+    sidecar = source.with_suffix(".manifest.json")
+    write_manifest(manifest, sidecar)
+    metadata = build_source_metadata(source, "B")
+    assert metadata["source_side"] == "B"
+    assert metadata["manifest_file"] == str(sidecar.resolve())
+    assert metadata["manifest"]["dataset_id"] == manifest.dataset_id
+
+
+def test_build_source_metadata_blocks_checksum_mismatch(tmp_path):
+    from earthdetail.manifest import build_source_metadata
+
+    source = tmp_path / "dataset.geojson"
+    source.write_text('{"type":"FeatureCollection","features":[]}', encoding="utf-8")
+    write_manifest(sample_manifest(sha256="b" * 64), source.with_suffix(".manifest.json"))
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        build_source_metadata(source, "A")
+
+
+def test_build_source_metadata_rejects_invalid_side(tmp_path):
+    from earthdetail.manifest import build_source_metadata
+
+    source = tmp_path / "dataset.geojson"
+    source.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="source_side"):
+        build_source_metadata(source, "C")
