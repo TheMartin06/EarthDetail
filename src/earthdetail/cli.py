@@ -112,7 +112,7 @@ def main() -> int:
             if args.report:
                 args.report.parent.mkdir(parents=True, exist_ok=True)
                 args.report.write_text(output + ("" if output.endswith("\n") else "\n"), encoding="utf-8")
-            print(output)
+            print(output, end="" if output.endswith("\n") else "\n")
         elif args.command == "hash":
             print(sha256_file(args.file))
         elif args.command == "manifest" and args.manifest_command == "show":
