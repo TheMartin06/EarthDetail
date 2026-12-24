@@ -4,9 +4,9 @@ Independent, evidence-backed geospatial QA and enrichment toolkit for preparing 
 
 **Current development version:** 0.3.0 (0.4.0 development has started). EarthDetail now provides a multi-source local map workspace with bounded PNOA WMS imagery, persistent independent vector layers, read-only OSM discovery and snapshots, GeoJSON validation, cross-source comparison, feature-level inspection and a provenance-aware human-review queue.
 
-The desktop comparison workflow produces readable reports, overlays source A and B on the map, lists individual features and lets a reviewer highlight and transfer a selected feature into the review queue. Candidate provenance includes the source file path, SHA-256 and verified sidecar manifest metadata when available. The map can keep multiple local GeoJSON and saved OSM JSON layers visible independently. It can also prepare an acquired Overture GeoParquet extract as a provenance-verified GeoJSON derivative in a background worker and load it as a new independent layer; the raw file remains unchanged.
+The desktop comparison workflow produces readable reports, overlays source A and B on the map, lists individual features and lets a reviewer highlight and transfer a selected feature into the review queue. Candidate provenance includes the source file path, SHA-256 and verified sidecar manifest metadata when available. The map can keep multiple local GeoJSON and saved OSM JSON layers visible independently. It can also open a local PNOA GeoTIFF/COG as a bounded georeferenced preview behind vector layers; the full-resolution original remains untouched. It can also prepare an acquired Overture GeoParquet extract as a provenance-verified GeoJSON derivative in a background worker and load it as a new independent layer; the raw file remains unchanged.
 
-**Important boundaries:** PNOA has a product catalogue, dated regional status snapshot, bounded WMS display images, MTN25 grid intersection and read-only inspection of individual CNIG file records (filename, date, format, size, scale and CRS). Automatic matching of a grid sheet to the CNIG spatial-search result and direct COG downloads are not yet implemented. LiDAR, BTN and SIGPAC acquisition connectors are not yet implemented. Catastro supports bounded raw GML acquisition and provenance-verified GeoJSON map conversion for saved project zones (conversion dependencies remain optional). The map is read-only and expects WGS84/EPSG:4326 vector coordinates. Possible spatial matches require human verification. EarthDetail does not automatically upload edits to OSM or modify BeamNG.Earth.
+**Important boundaries:** PNOA has a product catalogue, dated regional status snapshot, bounded WMS display images, MTN25 grid intersection and read-only inspection of individual CNIG file records (filename, date, format, size, scale and CRS). Automatic matching of a grid sheet to the CNIG spatial-search result and direct COG downloads are not yet implemented. LiDAR, BTN and SIGPAC acquisition connectors are not yet implemented. PNOA COG viewing currently uses a decimated visual preview, not full-resolution tiled rendering. Catastro supports bounded raw GML acquisition and provenance-verified GeoJSON map conversion for saved project zones (conversion dependencies remain optional). The map is read-only and expects WGS84/EPSG:4326 vector coordinates. Possible spatial matches require human verification. EarthDetail does not automatically upload edits to OSM or modify BeamNG.Earth.
 
 ## Download and updates
 
@@ -24,7 +24,7 @@ The desktop app includes a Check for updates action. It checks the latest stable
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -e ".[dev,desktop]"
+pip install -e ".[dev,desktop,pnoa-raster]"
 pytest
 earthdetail validate data/examples/azabal-buildings.geojson --report validation.md
 earthdetail compare source-a.geojson source-b.geojson --format markdown --report comparison.md
@@ -33,6 +33,16 @@ earthdetail-desktop
 ```
 
 See [docs/USER_GUIDE.md](docs/USER_GUIDE.md) for the desktop workflows. The example dataset is synthetic and does not represent real buildings.
+
+## PNOA local COG preview (0.4.0 groundwork)
+
+Install the optional raster dependencies with `pip install -e ".[pnoa-raster,desktop]"`.
+In the Map viewer, choose **Open local PNOA COG…** and select a downloaded
+GeoTIFF/COG. EarthDetail reads a bounded preview, transforms the declared
+raster CRS to WGS84 and places it behind vector layers. It never rewrites the
+original file. The preview is visually stretched for display and must not be
+used for measurements or analysis. A missing CRS is rejected rather than
+guessed. See [docs/PNOA_COG_PREVIEW.md](docs/PNOA_COG_PREVIEW.md).
 
 ## Overture Maps acquisition (0.4.0 groundwork)
 
