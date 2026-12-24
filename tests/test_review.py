@@ -80,3 +80,24 @@ def test_import_rejects_null_geometry(tmp_path):
     with pytest.raises(ValueError, match="failed validation"):
         queue.import_geojson(payload, "azabal-core", "survey")
     assert queue.list() == ()
+
+
+def test_import_single_feature_is_deduplicated_and_preserves_history(tmp_path):
+    queue = ReviewQueue(tmp_path / "review.json")
+    feature = sample()["features"][0]
+    candidate = queue.import_feature(feature, "azabal-core", "source-a")
+    decided = queue.decide(candidate.candidate_id, "accepted", "Manually checked")
+    repeated = queue.import_feature(feature, "azabal-core", "source-a")
+    assert repeated.candidate_id == candidate.candidate_id
+    assert repeated.status == "accepted"
+    assert repeated.history == decided.history
+    assert len(queue.list()) == 1
+
+
+def test_import_single_feature_rejects_invalid_geometry(tmp_path):
+    queue = ReviewQueue(tmp_path / "review.json")
+    feature = sample()["features"][0]
+    feature["geometry"]["coordinates"] = [[[200, 0], [201, 0], [201, 1], [200, 0]]]
+    with pytest.raises(ValueError, match="failed validation"):
+        queue.import_feature(feature, "azabal-core", "source-a")
+    assert queue.list() == ()
