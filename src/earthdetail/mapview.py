@@ -382,6 +382,7 @@ class MapTab(QWidget):
         opacity_row.addWidget(QLabel("Selected layer opacity:"))
         self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
         self.opacity_slider.setRange(0, 100)
+        self.opacity_slider.setTracking(False)
         self.opacity_slider.setValue(100)
         self.opacity_slider.valueChanged.connect(self.selected_layer_opacity_changed)
         opacity_row.addWidget(self.opacity_slider, 1)
