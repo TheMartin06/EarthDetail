@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QPolygonF, QImage, QPi
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QGraphicsScene, QGraphicsView, QHBoxLayout,
     QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget, QInputDialog,
+    QListWidget, QListWidgetItem,
 )
 
 
@@ -32,14 +33,24 @@ class GeoMapView(QGraphicsView):
         self._background_bbox: tuple[float, float, float, float] | None = None
         self._background_attribution = ""
         self._layers: dict[str, list[tuple[str, list[tuple[float, float]]]]] = {}
-        self._visibility = {"buildings": True, "roads": True, "water": True, "other": True}
+        self._visibility: dict[str, bool] = {}
+        self._styles: dict[str, str] = {}
 
     def wheelEvent(self, event):
         factor = 1.22 if event.angleDelta().y() > 0 else 1 / 1.22
         self.scale(factor, factor)
 
-    def set_layer(self, name: str, features: list[tuple[str, list[tuple[float, float]]]]):
+    def set_layer(self, name: str, features: list[tuple[str, list[tuple[float, float]]]], color: str | None = None):
         self._layers[name] = features
+        self._visibility.setdefault(name, True)
+        if color:
+            self._styles[name] = color
+        self.redraw()
+
+    def remove_layer(self, name: str):
+        self._layers.pop(name, None)
+        self._visibility.pop(name, None)
+        self._styles.pop(name, None)
         self.redraw()
 
     def set_visibility(self, name: str, visible: bool):
@@ -70,6 +81,8 @@ class GeoMapView(QGraphicsView):
 
     def clear_vector_layers(self):
         self._layers.clear()
+        self._visibility.clear()
+        self._styles.clear()
         self._extent = None
         self.redraw()
 
@@ -119,10 +132,11 @@ class GeoMapView(QGraphicsView):
             "roads": ("#e6e0d4", 2.0, False),
             "water": ("#55a9d6", 2.0, True),
             "other": ("#a9c77d", 1.4, False),
-        "source_a": ("#f0a35e", 2.2, False),
-        "source_b": ("#55a9d6", 2.2, False),
-        "selected_feature": ("#ffe066", 4.0, False),
+            "source_a": ("#f0a35e", 2.2, False),
+            "source_b": ("#55a9d6", 2.2, False),
+            "selected_feature": ("#ffe066", 4.0, False),
         }
+        default_colors = ["#f0a35e", "#55a9d6", "#a9c77d", "#d78ac7", "#e6d36a", "#8db7e8"]
         if self._background_image is not None and self._background_bbox is not None:
             west, south, east, north = self._background_bbox
             top_left = project((west, north))
@@ -139,7 +153,10 @@ class GeoMapView(QGraphicsView):
         for layer, features in self._layers.items():
             if not self._visibility.get(layer, True):
                 continue
-            color, pen_width, fill = palette.get(layer, palette["other"])
+            if layer in palette:
+                color, pen_width, fill = palette[layer]
+            else:
+                color, pen_width, fill = (self._styles.get(layer, default_colors[sum(map(ord, layer)) % len(default_colors)]), 1.8, False)
             for geometry, coords in features:
                 if not coords:
                     continue
@@ -293,41 +310,196 @@ class WMSBackgroundWorker(QThread):
 
 
 class MapTab(QWidget):
+    """Multi-source local map workspace with a persistent, independent layer list."""
+
     def __init__(self, parent=None, zone_registry=None):
         super().__init__(parent)
+        from earthdetail.layers import LayerRegistry
         self.zone_registry = zone_registry
+        self.layer_registry = LayerRegistry(
+            (zone_registry.path.parent / "layers.json") if zone_registry is not None
+            else Path.home() / ".earthdetail" / "layers.json"
+        )
         self.map = GeoMapView()
+        self._loaded: dict[str, tuple[object, list]] = {}
+        self._colors = ["#f0a35e", "#55a9d6", "#a9c77d", "#d78ac7", "#e6d36a", "#8db7e8"]
         layout = QVBoxLayout(self)
-        note = QLabel("Local vector preview · WGS84 GeoJSON and saved Overpass JSON · read-only")
+        note = QLabel(
+            "Multi-source map workspace · add several local WGS84 datasets, toggle each layer "
+            "independently and keep the original files unchanged."
+        )
         note.setWordWrap(True)
         layout.addWidget(note)
         buttons = QHBoxLayout()
-        open_geo = QPushButton("Open GeoJSON…")
-        open_osm = QPushButton("Open OSM snapshot…")
+        open_geo = QPushButton("Add GeoJSON layer…")
+        open_osm = QPushButton("Add OSM snapshot layer…")
         pnoa = QPushButton("Load PNOA background…")
         fit = QPushButton("Zoom to data")
         clear = QPushButton("Clear map")
-        for button in (open_geo, open_osm, pnoa, fit, clear): buttons.addWidget(button)
+        for button in (open_geo, open_osm, pnoa, fit, clear):
+            buttons.addWidget(button)
         layout.addLayout(buttons)
-        layers = QHBoxLayout()
-        self.checks = {}
-        for key, label in (("buildings", "Buildings"), ("roads", "Roads"),
-                           ("water", "Water"), ("other", "Other")):
-            check = QCheckBox(label); check.setChecked(True)
-            check.toggled.connect(lambda visible, name=key: self.map.set_visibility(name, visible))
-            layers.addWidget(check); self.checks[key] = check
-        layout.addLayout(layers)
+        self.layer_list = QListWidget()
+        self.layer_list.setMaximumHeight(150)
+        layout.addWidget(QLabel("Project layers (uncheck to hide; remove only detaches the source):"))
+        layout.addWidget(self.layer_list)
+        layer_actions = QHBoxLayout()
+        remove = QPushButton("Remove selected layer")
+        refresh = QPushButton("Reload selected layer")
+        layer_actions.addWidget(remove)
+        layer_actions.addWidget(refresh)
+        layer_actions.addStretch(1)
+        layout.addLayout(layer_actions)
         layout.addWidget(self.map, 1)
         self.status = QLabel("No local dataset loaded.")
+        self.status.setWordWrap(True)
         layout.addWidget(self.status)
         self.wms_worker = None
         self.wms_capabilities_worker = None
         self.pending_wms_bbox = None
-        open_geo.clicked.connect(self.open_geojson)
+        open_geo.clicked.connect(lambda: self.add_local_file(False))
+        open_osm.clicked.connect(lambda: self.add_local_file(True))
         pnoa.clicked.connect(self.load_pnoa_background)
-        open_osm.clicked.connect(self.open_osm)
         fit.clicked.connect(self.map.fit_data)
         clear.clicked.connect(self.clear)
+        remove.clicked.connect(self.remove_selected_layer)
+        refresh.clicked.connect(self.reload_selected_layer)
+        self.layer_list.itemChanged.connect(self.layer_visibility_changed)
+        self.refresh_layer_list()
+        self.restore_project_layers()
+
+    def _layer_features(self, path: str, source_type: str):
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        if source_type == "osm-json":
+            grouped = _osm_features(payload)
+            return [feature for group in grouped.values() for feature in group]
+        return geojson_overlay_features(payload)
+
+    def restore_project_layers(self):
+        try:
+            records = self.layer_registry.list()
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Project layers", str(exc))
+            return
+        for record in records:
+            if not Path(record.source_path).is_file():
+                continue
+            try:
+                features = self._layer_features(record.source_path, record.source_type)
+                self._loaded[record.layer_id] = (record, features)
+                self.map.set_layer(record.layer_id, features,
+                                   self._colors[len(self._loaded) % len(self._colors)])
+                self.map.set_visibility(record.layer_id, record.visible)
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+                self.status.setText(f"Could not restore {record.name}: {exc}")
+        self.refresh_layer_list()
+
+    def refresh_layer_list(self):
+        self.layer_list.blockSignals(True)
+        self.layer_list.clear()
+        try:
+            records = self.layer_registry.list()
+        except (OSError, ValueError) as exc:
+            self.layer_list.blockSignals(False)
+            self.status.setText(f"Layer registry error: {exc}")
+            return
+        for record in records:
+            loaded = record.layer_id in self._loaded
+            suffix = "" if loaded else " · source unavailable (reload to locate)"
+            item = QListWidgetItem(record.name + suffix)
+            item.setData(Qt.ItemDataRole.UserRole, record.layer_id)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if record.visible else Qt.CheckState.Unchecked)
+            self.layer_list.addItem(item)
+        self.layer_list.blockSignals(False)
+
+    def add_local_file(self, osm: bool):
+        title = "Open saved OSM snapshot" if osm else "Open GeoJSON layer"
+        file_filter = "JSON (*.json)" if osm else "GeoJSON (*.geojson *.json)"
+        path, _ = QFileDialog.getOpenFileName(self, title, "", file_filter)
+        if not path:
+            return
+        source_type = "osm-json" if osm else "geojson"
+        try:
+            features = self._layer_features(path, source_type)
+            if not features:
+                QMessageBox.information(self, "Map layer", "No drawable WGS84 geometries were found.")
+                return
+            import hashlib
+            resolved = str(Path(path).resolve())
+            layer_id = hashlib.sha256(f"{source_type}:{resolved}".encode("utf-8")).hexdigest()[:16]
+            records = {record.layer_id: record for record in self.layer_registry.list()}
+            existing = records.get(layer_id)
+            from earthdetail.layers import LayerRecord
+            record = LayerRecord(
+                layer_id=layer_id,
+                name=Path(path).stem,
+                source_type=source_type,
+                source_path=resolved,
+                visible=True if existing is None else existing.visible,
+                opacity=1.0 if existing is None else existing.opacity,
+                order=len(records) if existing is None else existing.order,
+                metadata={} if existing is None else existing.metadata,
+            )
+            self.layer_registry.upsert(record)
+            self._loaded[layer_id] = (record, features)
+            color = self._colors[len(self._loaded) - 1 % len(self._colors)]
+            self.map.set_layer(layer_id, features, color)
+            self.map.set_visibility(layer_id, record.visible)
+            self.refresh_layer_list()
+            self.status.setText(
+                f"Loaded {record.name} · {len(features)} drawable geometries · "
+                "source file unchanged; layer settings saved locally."
+            )
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            QMessageBox.warning(self, "Could not add map layer", str(exc))
+
+    def layer_visibility_changed(self, item):
+        layer_id = item.data(Qt.ItemDataRole.UserRole)
+        visible = item.checkState() == Qt.CheckState.Checked
+        try:
+            self.layer_registry.set_visibility(layer_id, visible)
+            self.map.set_visibility(layer_id, visible)
+            if layer_id in self._loaded:
+                record, features = self._loaded[layer_id]
+                from dataclasses import replace
+                self._loaded[layer_id] = (replace(record, visible=visible), features)
+        except (OSError, ValueError, KeyError) as exc:
+            QMessageBox.warning(self, "Project layers", str(exc))
+
+    def remove_selected_layer(self):
+        item = self.layer_list.currentItem()
+        if item is None:
+            return
+        layer_id = item.data(Qt.ItemDataRole.UserRole)
+        try:
+            record = next(record for record in self.layer_registry.list() if record.layer_id == layer_id)
+            self.layer_registry.remove(layer_id)
+            self._loaded.pop(layer_id, None)
+            self.map.remove_layer(layer_id)
+            self.refresh_layer_list()
+            self.status.setText(
+                f"Detached layer {record.name}. Original file was not deleted or modified."
+            )
+        except (OSError, ValueError, KeyError, StopIteration) as exc:
+            QMessageBox.warning(self, "Project layers", str(exc))
+
+    def reload_selected_layer(self):
+        item = self.layer_list.currentItem()
+        if item is None:
+            return
+        layer_id = item.data(Qt.ItemDataRole.UserRole)
+        try:
+            record = next(record for record in self.layer_registry.list() if record.layer_id == layer_id)
+            features = self._layer_features(record.source_path, record.source_type)
+            self._loaded[layer_id] = (record, features)
+            color = self._colors[sum(map(ord, layer_id)) % len(self._colors)]
+            self.map.set_layer(layer_id, features, color)
+            self.map.set_visibility(layer_id, record.visible)
+            self.status.setText(f"Reloaded {record.name} · {len(features)} drawable geometries.")
+            self.refresh_layer_list()
+        except (OSError, ValueError, KeyError, StopIteration, json.JSONDecodeError) as exc:
+            QMessageBox.warning(self, "Could not reload layer", str(exc))
 
     def load_pnoa_background(self):
         values = None
@@ -413,27 +585,8 @@ class MapTab(QWidget):
         except ValueError as exc:
             QMessageBox.warning(self, "PNOA background", str(exc))
 
-    def _load(self, path: str, osm: bool):
-        try:
-            payload = json.loads(Path(path).read_text(encoding="utf-8"))
-            layers = _osm_features(payload) if osm else _geojson_features(payload)
-            self.map.clear_vector_layers()
-            for name, features in layers.items(): self.map.set_layer(name, features)
-            count = sum(len(items) for items in layers.values())
-            self.status.setText(f"{Path(path).name} · {count} visible features · source file unchanged")
-            if count == 0:
-                QMessageBox.information(self, "Map", "No drawable WGS84 geometries were found.")
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, KeyError) as exc:
-            QMessageBox.warning(self, "Could not load map data", str(exc))
-
-    def open_geojson(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Open GeoJSON", "", "GeoJSON (*.geojson *.json)")
-        if path: self._load(path, False)
-
-    def open_osm(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Open saved OSM snapshot", "", "JSON (*.json)")
-        if path: self._load(path, True)
-
     def clear(self):
         self.map.clear_layers()
-        self.status.setText("Map cleared.")
+        self._loaded.clear()
+        self.status.setText("Map display cleared. Saved layer records and source files were retained.")
+        self.refresh_layer_list()
