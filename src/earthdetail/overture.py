@@ -101,9 +101,21 @@ def download_overture(
     if target.exists():
         raise FileExistsError(f"Refusing to overwrite existing source data: {target}")
 
+    manifest_path = target.with_name(target.name.removesuffix(".parquet") + ".manifest.json")
+    if manifest_path.exists():
+        raise FileExistsError(f"Refusing to overwrite existing provenance manifest: {manifest_path}")
+
     selected_release = release or discover_latest_release()
     if not isinstance(selected_release, OvertureRelease):
         raise TypeError("release must be an OvertureRelease")
+    release_id = selected_release.release_id
+    if (
+        not isinstance(release_id, str)
+        or not release_id.strip()
+        or len(release_id) > 40
+        or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-" for c in release_id)
+    ):
+        raise ValueError("Overture release identifier is invalid.")
 
     try:
         from overturemaps import record_batch_reader
@@ -130,7 +142,7 @@ def download_overture(
         with warnings.catch_warnings():
             warnings.simplefilter("error", StacIndexWarning)
             reader = record_batch_reader(
-                feature_type, bbox=bbox, release=selected_release.release_id,
+                feature_type, bbox=bbox, release=release_id,
                 connect_timeout=15, request_timeout=120, stac=True,
             )
         if reader is None:
@@ -150,10 +162,10 @@ def download_overture(
 
     digest = sha256_file(target)
     manifest = DatasetManifest(
-        dataset_id=f"overture-{zone_id}-{selected_release.release_id}-{feature_type}",
+        dataset_id=f"overture-{zone_id}-{release_id}-{feature_type}",
         provider="Overture Maps Foundation and contributing data sources",
-        product=f"Overture {feature_type} extract, release {selected_release.release_id}",
-        source_url=f"https://stac.overturemaps.org/{selected_release.release_id}/catalog.json",
+        product=f"Overture {feature_type} extract, release {release_id}",
+        source_url=f"https://stac.overturemaps.org/{release_id}/catalog.json",
         licence=(
             "CDLA-Permissive-2.0 by default; source-specific exceptions may apply, "
             "including ODbL 1.0 for qualifying OpenStreetMap-derived database content. "
@@ -175,7 +187,6 @@ def download_overture(
             "Stored acquired extract as GeoParquet without geometry simplification",
         ),
     )
-    manifest_path = target.with_name(target.name.removesuffix(".parquet") + ".manifest.json")
     try:
         write_manifest(manifest, manifest_path)
     except Exception:
