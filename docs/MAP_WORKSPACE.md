@@ -13,6 +13,7 @@ opacity and draw order. It does not copy, edit or delete the original source.
 - Adjust the selected layer's opacity with the percentage slider.
 - Move the selected layer up or down to change its draw order.
 - Reload a layer from its original file.
+- Use **Inspect source details** to view the source path, byte size, last modification time, SHA-256, layer settings and stored metadata. The hash identifies the current file; it does not prove licence or provenance.
 - Remove a layer to detach it from the project; the source file remains intact.
 
 Visibility, opacity and order persist across application restarts. Layer order
