@@ -2,7 +2,7 @@
 
 ## 1. What this version does
 
-EarthDetail 0.2 is an early development preview for local geospatial inspection and human-reviewed candidate management. It can:
+EarthDetail 0.3.0 is an early development preview for multi-source geospatial inspection and human-reviewed candidate management. It can:
 - keep a cumulative list of project zones;
 - query a small saved zone against the public Overpass API in read-only mode;
 - save an OSM JSON snapshot and a provenance manifest when you explicitly approve it;
@@ -55,7 +55,7 @@ The Map viewer supports two local vector inputs:
 
 Use **Load PNOA background…** to request a bounded image from the official PNOA Máxima Actualidad WMS. Choose a saved project zone. EarthDetail first inspects live WMS capabilities and lets you select one of the service's advertised named layers. If no zones exist, enter a WGS84 extent in west,south,east,north order. The request runs in a background worker, is limited to 1600 × 1000 pixels and 30 MiB, and is displayed beneath vector layers. Loading local vector data preserves the background. **Clear map** removes both the view layers and the temporary background; it never deletes source files. The image is visual context only, not a raw orthophoto download or an archived dataset.
 
-Use the mouse wheel to zoom, drag with the left mouse button to pan, and **Zoom to data** to fit the loaded features. Independent source layers have separate visibility controls. The viewer remains read-only: it does not provide vertex editing, snapping, measurement, automatic zone extents, coordinate transforms, LiDAR rendering or offline imagery caching. If a GeoJSON uses projected coordinates (for example EPSG:25829), reproject it to EPSG:4326 before opening it. The viewer does not yet read CRS metadata or transform coordinates automatically.
+Use the mouse wheel to zoom, drag with the left mouse button to pan, and **Zoom to data** to fit the loaded features. Use the source-layer list to add multiple GeoJSON/OSM inputs, toggle each layer independently, reload a selected layer from its original file, or detach its entry from the project. Detaching never deletes the source file. Available project layers are restored when the application starts. **Clear map** clears the current display but retains the saved layer catalogue and all source files. The viewer remains read-only: it does not provide vertex editing, snapping, measurement, automatic zone extents, coordinate transforms, LiDAR rendering or offline imagery caching. Per-layer opacity and ordering are not yet exposed as graphical controls. If a GeoJSON uses projected coordinates (for example EPSG:25829), reproject it to EPSG:4326 before opening it. The viewer does not yet read CRS metadata or transform coordinates automatically.
 
 ## 7. GeoJSON QA
 
