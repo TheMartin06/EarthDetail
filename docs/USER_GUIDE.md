@@ -8,7 +8,8 @@ EarthDetail 0.3.0 is an early development preview for multi-source geospatial in
 - save an OSM JSON snapshot and a provenance manifest when you explicitly approve it;
 - inspect the layer metadata advertised by two official IGN PNOA WMS services;
 - validate a local GeoJSON file and save a Markdown report;
-- display local GeoJSON or a previously saved OSM JSON snapshot in the Map viewer, with an optional bounded PNOA WMS image background;\n- import GeoJSON candidates into a persistent review queue, record accept/reject decisions, and export accepted features only.
+- display local GeoJSON or a previously saved OSM JSON snapshot in the Map viewer, with an optional bounded PNOA WMS image background;
+- import GeoJSON candidates into a persistent review queue, record accept/reject decisions, and export accepted features only.
 
 It can request a bounded PNOA WMS image for display beneath local vectors; this is a temporary map-view image, not a raw orthophoto download or an archived source dataset. It does **not** yet download PNOA LiDAR, compare OSM with Catastro, edit geometries, write changes to OSM, or inject data into BeamNG.Earth. The map is not yet a full GIS editor.
 
