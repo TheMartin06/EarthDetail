@@ -15,6 +15,7 @@ from earthdetail.review import ReviewQueue
 from earthdetail.zones import ZoneRecord, ZoneRegistry
 from earthdetail.area import BoundingBox
 from earthdetail.overture import discover_latest_release, download_overture
+from earthdetail.overture_export import export_overture_geojson
 from earthdetail.catastro import inspect_catastro_wfs
 
 
@@ -84,6 +85,10 @@ def _parser() -> argparse.ArgumentParser:
     overture_download.add_argument("--zone", required=True, help="Existing project zone identifier")
     overture_download.add_argument("--output", type=Path, required=True,
                                    help="New .parquet destination; existing files are never overwritten")
+    overture_export = overture_sub.add_parser("export-geojson", help="Create a map-ready derivative from a raw GeoParquet extract")
+    overture_export.add_argument("source", type=Path, help="Existing raw .parquet acquisition")
+    overture_export.add_argument("--output", type=Path, required=True,
+                                 help="New .geojson destination in processed data; never overwrites")
 
     catastro = sub.add_parser("catastro", help="Inspect official Catastro INSPIRE WFS metadata")
     catastro_sub = catastro.add_subparsers(dest="catastro_command", required=True)
@@ -182,6 +187,16 @@ def main() -> int:
                 "feature_type": result.feature_type,
                 "size_bytes": result.size_bytes,
                 "sha256": result.sha256,
+            }, ensure_ascii=False, indent=2))
+        elif args.command == "overture" and args.overture_command == "export-geojson":
+            output, manifest, count, digest = export_overture_geojson(args.source, args.output)
+            print(json.dumps({
+                "source": str(args.source),
+                "derived_layer": str(output),
+                "manifest": str(manifest),
+                "features": count,
+                "sha256": digest,
+                "raw_source_preserved": True,
             }, ensure_ascii=False, indent=2))
         elif args.command == "catastro" and args.catastro_command == "inspect":
             result = inspect_catastro_wfs(args.theme, timeout=args.timeout)
