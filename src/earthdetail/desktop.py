@@ -519,6 +519,7 @@ def main() -> int:
                 "candidate_id": candidate.candidate_id,
                 "zone_id": candidate.zone_id,
                 "source": candidate.source,
+                "source_metadata": candidate.source_metadata,
                 "status": candidate.status,
                 "properties": candidate.properties,
                 "geometry": candidate.geometry,
