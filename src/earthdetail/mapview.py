@@ -86,6 +86,7 @@ class GeoMapView(QGraphicsView):
             "other": ("#a9c77d", 1.4, False),
         "source_a": ("#f0a35e", 2.2, False),
         "source_b": ("#55a9d6", 2.2, False),
+        "selected_feature": ("#ffe066", 4.0, False),
         }
         for layer, features in self._layers.items():
             if not self._visibility.get(layer, True):
