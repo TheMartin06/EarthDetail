@@ -2,9 +2,9 @@
 
 Independent, evidence-backed geospatial QA and enrichment toolkit for preparing reviewed data for BeamNG.Earth and other mapping workflows.
 
-**Current development version:** 0.2.0. EarthDetail now includes cumulative project zones, bounded read-only OpenStreetMap discovery, local OSM snapshots with SHA-256 provenance manifests, official PNOA WMS capabilities inspection, GeoJSON QA, a local vector map viewer, and a persistent human-review queue for candidate GeoJSON features. The CLI also offers a first conservative comparison of two WGS84 GeoJSON datasets, separating exact geometry matches, possible bounding-box correspondences and unmatched features.
+**Current development version:** 0.2.0. EarthDetail now includes cumulative project zones, bounded read-only OpenStreetMap discovery, local OSM snapshots with SHA-256 provenance manifests, official PNOA WMS capabilities inspection, GeoJSON QA, a local vector map viewer, and a persistent human-review queue for candidate GeoJSON features. The CLI and desktop app offer a conservative comparison of two WGS84 GeoJSON datasets, separating exact geometry matches, possible bounding-box correspondences and unmatched features. The desktop comparison view can also display both sources as a simplified orange/blue map overlay.
 
-The review queue supports deduplicated imports, explicit accept/reject decisions with an audit history, and local export of accepted candidates only. It does not upload to OSM or modify BeamNG.Earth. Geometry editing, PNOA imagery/LiDAR downloads and national dataset connectors remain future work.
+The review queue supports deduplicated imports, explicit accept/reject decisions with an audit history, and local export of accepted candidates only. Comparison reports can be saved as JSON or Markdown; the map overlay is a visual screening aid, not a feature-by-feature selection tool and does not prove equivalence. Nothing uploads to OSM or modifies BeamNG.Earth. Geometry editing, PNOA imagery/LiDAR downloads and national dataset connectors remain future work.
 
 ## Download and updates
 
