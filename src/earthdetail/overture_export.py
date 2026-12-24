@@ -9,7 +9,9 @@ import json
 from datetime import date
 from pathlib import Path
 
-from earthdetail.manifest import DatasetManifest, sha256_file, write_manifest
+from earthdetail.manifest import (
+    DatasetManifest, read_manifest, sha256_file, verify_source, write_manifest,
+)
 
 MAX_SOURCE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_FEATURES = 1_000_000
@@ -35,6 +37,11 @@ def export_overture_geojson(
     manifest_path = target.with_name(target.stem + ".manifest.json")
     if manifest_path.exists():
         raise FileExistsError(f"Refusing to overwrite derived manifest: {manifest_path}")
+    source_manifest_path = source_path.with_name(source_path.stem + ".manifest.json")
+    if not source_manifest_path.is_file():
+        raise ValueError("Raw Overture source has no provenance manifest; refusing conversion.")
+    source_manifest = read_manifest(source_manifest_path)
+    verify_source(source_manifest, source_path)
     if source_path.stat().st_size > MAX_SOURCE_BYTES:
         raise ValueError("Source exceeds the 2 GiB safety limit.")
     if not isinstance(max_features, int) or isinstance(max_features, bool) or not 1 <= max_features <= MAX_FEATURES:
@@ -88,15 +95,17 @@ def export_overture_geojson(
         provider="EarthDetail",
         product=f"Derived map layer from {source_path.name}",
         source_url=None,
-        licence="Inherited from source dataset; consult the source manifest before redistribution.",
-        attribution="Derived by EarthDetail; original source attribution must be retained.",
-        acquired_on=date.today(),
+        licence=source_manifest.licence,
+        attribution=source_manifest.attribution,
+        acquired_on=source_manifest.acquired_on,
         source_crs="EPSG:4326",
-        coverage="Inherited from source GeoParquet acquisition manifest.",
+        coverage=source_manifest.coverage,
         sha256=target_digest,
         processing=(
             f"Source file: {source_path.name}",
             f"Source SHA-256: {source_digest}",
+            "Source manifest was verified before conversion.",
+            f"Source licence: {source_manifest.licence}",
             "Read GeoParquet using GeoPandas.",
             "Reprojected to EPSG:4326 for RFC 7946 GeoJSON mapping.",
             f"Exported {len(frame)} features without intentional simplification.",
