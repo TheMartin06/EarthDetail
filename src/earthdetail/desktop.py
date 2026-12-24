@@ -30,6 +30,7 @@ from earthdetail.updater import (
     UpdateError, check_latest_release, current_version, download_and_stage, maybe_handoff,
 )
 from earthdetail.zones import ZoneRecord, ZoneRegistry
+from earthdetail.mtn_grid import discover_mtn25_sheets
 
 
 def _project_data_dir() -> Path:
@@ -95,6 +96,20 @@ def main() -> int:
             except (RuntimeError, ValueError) as exc:
                 self.finished_inspection.emit(None, str(exc))
 
+    class MTN25Worker(QThread):
+        finished_discovery = Signal(object, object)
+        def __init__(self, source, bounds, destination, parent=None):
+            super().__init__(parent)
+            self.source, self.bounds, self.destination = source, bounds, destination
+        def run(self):
+            try:
+                from earthdetail.mtn_grid import discover_mtn25_sheets
+                self.finished_discovery.emit(
+                    discover_mtn25_sheets(self.source, self.bounds, self.destination), None
+                )
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.finished_discovery.emit(None, str(exc))
+
     class CatastroDownloadWorker(QThread):
         finished_download = Signal(object, object)
         def __init__(self, theme, bounds, destination, zone_id, epsg, parent=None):
@@ -150,6 +165,7 @@ def main() -> int:
             self.catastro_worker = None
             self.catastro_download_worker = None
             self.catastro_export_worker = None
+            self.mtn25_worker = None
             self.last_osm_result: OSMDiscovery | None = None
 
             tabs = QTabWidget()
@@ -724,6 +740,20 @@ def main() -> int:
             status_table.resizeColumnsToContents()
             status_table.horizontalHeader().setStretchLastSection(True)
             layout.addWidget(status_table)
+            mtn_row = QHBoxLayout()
+            mtn_row.addWidget(QLabel("Find MTN25 sheets for:"))
+            self.mtn_zone = QComboBox()
+            self.refresh_mtn_zones()
+            mtn_row.addWidget(self.mtn_zone)
+            self.mtn_grid_button = QPushButton("Intersect official CNIG grid…")
+            self.mtn_grid_button.clicked.connect(self.run_mtn25_discovery)
+            mtn_row.addWidget(self.mtn_grid_button)
+            layout.addLayout(mtn_row)
+            self.mtn_output = QTextEdit()
+            self.mtn_output.setReadOnly(True)
+            self.mtn_output.setMaximumHeight(120)
+            self.mtn_output.setPlaceholderText("MTN25 sheet matches will appear here.")
+            layout.addWidget(self.mtn_output)
             self.wms_output = QTextEdit()
             self.wms_output.setReadOnly(True)
             self.wms_output.setMaximumHeight(150)
@@ -958,6 +988,48 @@ def main() -> int:
                 f"Features: {count}\nSHA-256: {digest}\n"
                 "Add this GeoJSON as a layer in the Map viewer. Raw GML remains unchanged."
             )
+
+        def refresh_mtn_zones(self) -> None:
+            self.mtn_zone.clear()
+            for zone in ZoneRegistry(_project_data_dir() / "zones.json").list():
+                self.mtn_zone.addItem(zone.name, zone)
+
+        def run_mtn25_discovery(self) -> None:
+            zone = self.mtn_zone.currentData()
+            if zone is None:
+                QMessageBox.information(self, "MTN25 grid", "Create a project zone first.")
+                return
+            source, _ = QFileDialog.getOpenFileName(
+                self, "Select official CNIG 2025 grid archive", "",
+                "CNIG grid archive (*.zip);;Shapefile (*.shp)"
+            )
+            if not source:
+                return
+            if self.mtn25_worker is not None and self.mtn25_worker.isRunning():
+                return
+            destination = (
+                _project_data_dir() / "data" / "processed" / "reference" /
+                zone.zone_id / f"{zone.zone_id}-mtn25-sheets.geojson"
+            )
+            from earthdetail.area import BoundingBox
+            self.mtn_grid_button.setEnabled(False)
+            self.mtn_output.append("Intersecting official grid with saved project zone…")
+            self.mtn25_worker = MTN25Worker(source, BoundingBox(*zone.bounds), destination, self)
+            self.mtn25_worker.finished_discovery.connect(self.mtn25_discovery_finished)
+            self.mtn25_worker.finished.connect(lambda: self.mtn_grid_button.setEnabled(True))
+            self.mtn25_worker.start()
+
+        def mtn25_discovery_finished(self, result, error) -> None:
+            if error:
+                self.mtn_output.append(f"MTN25 discovery failed: {error}")
+                return
+            self.mtn_output.append(
+                f"Intersecting sheets: {len(result.sheets)}\n"
+                f"GeoJSON: {result.output}\nManifest: {result.manifest}\n"
+                f"SHA-256: {result.sha256}\n"
+                "The source grid is unchanged. Sheet numbers and names come from CNIG attributes."
+            )
+            self.refresh_layer_list()
 
         def run_catastro_inspection(self) -> None:
             if self.catastro_worker is not None and self.catastro_worker.isRunning():
