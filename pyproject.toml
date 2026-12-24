@@ -18,6 +18,7 @@ dev = ["pytest>=8.0", "ruff>=0.5"]
 desktop = ["PySide6>=6.7"]
 overture = ["overturemaps>=2.2.0,<3"]
 overture-map = ["overturemaps>=2.2.0,<3", "geopandas>=1.0"]
+mtn-grid = ["geopandas>=1.0", "pyogrio>=0.9"]
 catastro = ["pyproj>=3.6"]
 catastro-map = ["pyproj>=3.6", "geopandas>=1.0", "pyogrio>=0.9"]
 
