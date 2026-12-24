@@ -1,0 +1,97 @@
+"""Official PNOA imagery product catalogue metadata.
+
+This is a product-level catalogue, not an AOI coverage assertion. Exact tile
+availability and acquisition dates must be resolved from CNIG download search
+or the PNOA project status map before a product is considered downloadable.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+
+class PNOACapability(StrEnum):
+    CATALOGUE = "catalogue"
+    WMS_PREVIEW = "wms_preview"
+    DOWNLOAD_SEARCH = "download_search"
+
+
+@dataclass(frozen=True, slots=True)
+class PNOAProduct:
+    product_id: str
+    name: str
+    description: str
+    download_unit: str
+    formats: tuple[str, ...]
+    crs: str
+    coverage: str
+    endpoint: str
+    capability: PNOACapability
+    notes: str
+
+
+PRODUCTS: tuple[PNOAProduct, ...] = (
+    PNOAProduct(
+        "maximum-current", "PNOA Máxima Actualidad",
+        "Latest definitive orthophoto mosaic available for each MTN25 sheet.",
+        "One MTN25 sheet", ("COG",), "ETRS89 / UTM zone (REGCAN95 in Canary Islands)",
+        "National programme; exact sheet availability must be checked per AOI.",
+        "https://centrodedescargas.cnig.es/CentroDescargas/ortofoto-pnoa-maxima-actualidad",
+        PNOACapability.WMS_PREVIEW,
+        "Continuous maintenance; the WMS is a preview/display service, not a bulk source download.",
+    ),
+    PNOAProduct(
+        "annual-mosaics", "PNOA annual orthophotos",
+        "Definitive orthophoto mosaics grouped by flight year, available from 2004.",
+        "One MTN25 sheet", ("COG", "ECW (older editions)"),
+        "ETRS89 / UTM zone (REGCAN95 in Canary Islands)",
+        "National programme; year and sheet availability vary.",
+        "https://centrodedescargas.cnig.es/CentroDescargas/catalogo.do?Serie=PNOAH",
+        PNOACapability.DOWNLOAD_SEARCH,
+        "Useful for historical comparison; pixel size and capture date vary by edition.",
+    ),
+    PNOAProduct(
+        "provisional", "PNOA provisional orthophotos",
+        "Expedited and rapid provisional orthophotos pending definitive products.",
+        "One 1:5,000 sheet cut", ("COG",),
+        "ETRS89 / UTM zone (REGCAN95 in Canary Islands)",
+        "Regional flight lots; availability changes as flights are processed.",
+        "https://centrodedescargas.cnig.es/CentroDescargas/catalogo.do?Serie=PNOAP",
+        PNOACapability.DOWNLOAD_SEARCH,
+        "Not definitive. Expedited and rapid products have different processing/accuracy characteristics.",
+    ),
+    PNOAProduct(
+        "frames", "PNOA photogrammetric frames",
+        "Original aerial frames from PNOA flights, available from 2004 onward.",
+        "Individual frame", ("ECW", "COG"),
+        "ETRS89 / UTM zone (REGCAN95 in Canary Islands)",
+        "Flight blocks and years; not a continuous orthophoto mosaic.",
+        "https://centrodedescargas.cnig.es/CentroDescargas/catalogo.do?Serie=FPNOA",
+        PNOACapability.DOWNLOAD_SEARCH,
+        "Rawer image material; requires photogrammetric processing and suitable overlap/control.",
+    ),
+    PNOAProduct(
+        "true-ortho", "PNOA true orthophotos",
+        "True orthophoto imagery in urban areas where published.",
+        "Urban nucleus", ("COG",), "ETRS89 / UTM zone",
+        "Selected urban areas only; do not assume coverage for rural AOIs.",
+        "https://pnoa.ign.es/pnoa-imagen/productos-a-descarga",
+        PNOACapability.DOWNLOAD_SEARCH,
+        "Published pixel size is typically 0.15 m or 0.25 m; availability is location-specific.",
+    ),
+)
+
+STATUS_PAGE = "https://pnoa.ign.es/pnoa-imagen/estado-del-proyecto"
+PRODUCTS_PAGE = "https://pnoa.ign.es/pnoa-imagen/productos-a-descarga"
+
+
+def list_products() -> tuple[PNOAProduct, ...]:
+    """Return product definitions without claiming current AOI coverage."""
+    return PRODUCTS
+
+
+def get_product(product_id: str) -> PNOAProduct:
+    for product in PRODUCTS:
+        if product.product_id == product_id:
+            return product
+    raise KeyError(f"Unknown PNOA product: {product_id}")
