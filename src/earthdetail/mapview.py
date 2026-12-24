@@ -9,11 +9,11 @@ import json
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, QPointF
+from PySide6.QtCore import Qt, QPointF, QThread, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QPolygonF, QImage, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QGraphicsScene, QGraphicsView, QHBoxLayout,
-    QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget,
+    QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget, QInputDialog,
 )
 
 
@@ -68,13 +68,17 @@ class GeoMapView(QGraphicsView):
         self._background_attribution = ""
         self.redraw()
 
-    def clear_layers(self):
+    def clear_vector_layers(self):
         self._layers.clear()
         self._extent = None
+        self.redraw()
+
+    def clear_layers(self):
+        self.clear_vector_layers()
         self._background_image = None
         self._background_bbox = None
         self._background_attribution = ""
-        self.scene().clear()
+        self.redraw()
 
     def fit_data(self):
         if self.scene().items():
@@ -256,6 +260,26 @@ def _geojson_features(payload: dict[str, Any]):
     return result
 
 
+class WMSBackgroundWorker(QThread):
+    finished_image = Signal(object, object)
+
+    def __init__(self, layer: str, bbox: tuple[float, float, float, float], parent=None):
+        super().__init__(parent)
+        self.layer = layer
+        self.bbox = bbox
+
+    def run(self):
+        try:
+            from earthdetail.wms import PNOA_MAXIMUM_CURRENT_WMS, fetch_wms_map
+            result = fetch_wms_map(
+                PNOA_MAXIMUM_CURRENT_WMS, self.layer, self.bbox,
+                width=1600, height=1000, timeout=35,
+            )
+            self.finished_image.emit(result, None)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.finished_image.emit(None, str(exc))
+
+
 class MapTab(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -267,9 +291,10 @@ class MapTab(QWidget):
         buttons = QHBoxLayout()
         open_geo = QPushButton("Open GeoJSON…")
         open_osm = QPushButton("Open OSM snapshot…")
+        pnoa = QPushButton("Load PNOA background…")
         fit = QPushButton("Zoom to data")
         clear = QPushButton("Clear map")
-        for button in (open_geo, open_osm, fit, clear): buttons.addWidget(button)
+        for button in (open_geo, open_osm, pnoa, fit, clear): buttons.addWidget(button)
         layout.addLayout(buttons)
         layers = QHBoxLayout()
         self.checks = {}
@@ -282,16 +307,65 @@ class MapTab(QWidget):
         layout.addWidget(self.map, 1)
         self.status = QLabel("No local dataset loaded.")
         layout.addWidget(self.status)
+        self.wms_worker = None
         open_geo.clicked.connect(self.open_geojson)
+        pnoa.clicked.connect(self.load_pnoa_background)
         open_osm.clicked.connect(self.open_osm)
         fit.clicked.connect(self.map.fit_data)
         clear.clicked.connect(self.clear)
+
+    def load_pnoa_background(self):
+        layer, ok = QInputDialog.getText(
+            self, "PNOA background layer", "WMS layer name:",
+            text="OI.OrthoimageCoverage",
+        )
+        if not ok or not layer.strip():
+            return
+        text, ok = QInputDialog.getText(
+            self, "PNOA background extent",
+            "WGS84 bounds: west,south,east,north (decimal degrees):",
+            text="-6.40,40.10,-6.20,40.30",
+        )
+        if not ok:
+            return
+        try:
+            values = tuple(float(part.strip()) for part in text.split(","))
+            if len(values) != 4:
+                raise ValueError("Enter exactly four comma-separated coordinates.")
+            west, south, east, north = values
+            if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+                raise ValueError("Enter a valid non-wrapping WGS84 extent.")
+        except ValueError as exc:
+            QMessageBox.warning(self, "PNOA background", str(exc))
+            return
+        self.status.setText("Requesting PNOA WMS image in the background…")
+        self.wms_worker = WMSBackgroundWorker(layer.strip(), values, self)
+        self.wms_worker.finished_image.connect(self.pnoa_background_finished)
+        self.wms_worker.start()
+
+    def pnoa_background_finished(self, result, error):
+        if error:
+            self.status.setText("PNOA background request failed.")
+            QMessageBox.warning(self, "PNOA background", str(error))
+            return
+        try:
+            self.map.set_background_image(
+                result.image_bytes, result.bbox,
+                "Source: IGN / PNOA WMS · verify product-specific terms before reuse",
+            )
+            self.status.setText(
+                f"PNOA WMS background · {result.layer} · "
+                f"{result.width}×{result.height} · {result.content_type} · "
+                "display image only; not a downloaded source dataset"
+            )
+        except ValueError as exc:
+            QMessageBox.warning(self, "PNOA background", str(exc))
 
     def _load(self, path: str, osm: bool):
         try:
             payload = json.loads(Path(path).read_text(encoding="utf-8"))
             layers = _osm_features(payload) if osm else _geojson_features(payload)
-            self.map.clear_layers()
+            self.map.clear_vector_layers()
             for name, features in layers.items(): self.map.set_layer(name, features)
             count = sum(len(items) for items in layers.values())
             self.status.setText(f"{Path(path).name} · {count} visible features · source file unchanged")
