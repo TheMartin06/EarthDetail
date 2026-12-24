@@ -112,3 +112,46 @@ def test_single_feature_identity_includes_zone_and_source(tmp_path):
     assert len({first.candidate_id, second.candidate_id, third.candidate_id}) == 3
     assert {item.source for item in queue.list()} == {"source-a", "source-b"}
     assert {item.zone_id for item in queue.list()} == {"azabal-core", "neighbourhood"}
+
+
+
+def test_single_feature_source_metadata_persists_through_decision_and_export(tmp_path):
+    queue = ReviewQueue(tmp_path / "review.json")
+    feature = sample()["features"][0]
+    provenance = {
+        "source_side": "A",
+        "source_file": "/datasets/azabal.geojson",
+        "source_sha256": "a" * 64,
+        "manifest": {"dataset_id": "azabal-survey", "licence": "CC BY 4.0"},
+    }
+    candidate = queue.import_feature(
+        feature, "azabal-core", "comparison-A:azabal.geojson", provenance
+    )
+    reloaded = ReviewQueue(tmp_path / "review.json").list()[0]
+    assert reloaded.source_metadata == provenance
+    decided = queue.decide(candidate.candidate_id, "accepted", "Checked")
+    assert decided.source_metadata == provenance
+    output = tmp_path / "accepted.geojson"
+    assert queue.export_accepted(output) == 1
+    exported = json.loads(output.read_text(encoding="utf-8"))
+    metadata = exported["features"][0]["properties"]["_earthdetail"]
+    assert metadata["source_metadata"] == provenance
+
+
+def test_legacy_review_queue_without_source_metadata_remains_readable(tmp_path):
+    path = tmp_path / "review.json"
+    queue = ReviewQueue(path)
+    queue.import_geojson(sample(), "azabal-core", "legacy-source")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    for candidate in payload["candidates"]:
+        candidate.pop("source_metadata", None)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    loaded = ReviewQueue(path).list()[0]
+    assert loaded.source_metadata == {}
+
+
+def test_single_feature_rejects_non_json_source_metadata(tmp_path):
+    queue = ReviewQueue(tmp_path / "review.json")
+    feature = sample()["features"][0]
+    with pytest.raises(ValueError, match="finite JSON"):
+        queue.import_feature(feature, "azabal-core", "source", {"bad": object()})
