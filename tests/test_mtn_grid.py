@@ -70,3 +70,11 @@ def test_discovery_requires_optional_geo_dependencies(tmp_path, monkeypatch):
         discover_mtn25_sheets(
             source, BoundingBox(-6.3, 40.2, -6.2, 40.3), tmp_path / "sheets.geojson",
         )
+
+
+
+def test_does_not_assume_generic_single_shapefile_is_mtn25(tmp_path):
+    archive = make_archive(tmp_path / "generic.zip", ("grid.shp",))
+    with pytest.raises(ValueError, match="Could not identify"):
+        _shapefile_members(archive, None)
+    assert _shapefile_members(archive, "grid.shp") == ["grid.shp"]
