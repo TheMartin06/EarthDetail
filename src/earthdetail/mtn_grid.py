@@ -80,8 +80,8 @@ def _shapefile_members(source: Path, layer: str | None) -> list[str | None]:
     if len(shapefiles) == 1 and "25" in Path(shapefiles[0]).stem.casefold():
         return shapefiles
     raise ValueError(
-        "Archive has multiple grid layers. Specify --layer with the current MTN25 shapefile "
-        "name; do not use the official/old grid by accident."
+        "Could not identify the current MTN25 shapefile from archive member names. Specify "
+        "--layer with the exact current MTN25 shapefile name; do not use the official/old grid by accident."
     )
 
 
