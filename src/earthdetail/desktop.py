@@ -260,6 +260,15 @@ def main() -> int:
             try:
                 left = load_geojson(Path(self.compare_left))
                 right = load_geojson(Path(self.compare_right))
+                for label, payload in (("Source A", left), ("Source B", right)):
+                    if not isinstance(payload, dict) or payload.get("type") != "FeatureCollection":
+                        raise ValueError(f"{label} must be a GeoJSON FeatureCollection.")
+                    findings = validate_geojson(payload)
+                    if findings:
+                        first = findings[0]
+                        raise ValueError(
+                            f"{label} failed GeoJSON validation ({first.code}): {first.message}"
+                        )
                 features_a = geojson_overlay_features(left)
                 features_b = geojson_overlay_features(right)
                 self.compare_map.clear_layers()
