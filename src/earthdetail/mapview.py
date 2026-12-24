@@ -15,7 +15,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QPolygonF, QImage, QPi
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QGraphicsScene, QGraphicsView, QHBoxLayout,
     QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget, QInputDialog,
-    QListWidget, QListWidgetItem, QSlider, QSplitter,
+    QListWidget, QListWidgetItem, QSlider, QSplitter, QDialog, QTableWidget, QTableWidgetItem,
 )
 
 
@@ -416,11 +416,13 @@ class MapTab(QWidget):
         refresh = QPushButton(tr("Reload selected layer"))
         inspect_source = QPushButton(tr("Inspect source details"))
         inspect_source.clicked.connect(self.inspect_selected_source)
+        inspect_features = QPushButton(tr("Inspect individual elements"))
+        inspect_features.clicked.connect(self.inspect_selected_features)
         move_up = QPushButton(tr("Move up"))
         move_down = QPushButton(tr("Move down"))
         move_up.clicked.connect(lambda: self.move_selected_layer(-1))
         move_down.clicked.connect(lambda: self.move_selected_layer(1))
-        for action in (inspect_source, remove, refresh, move_up, move_down):
+        for action in (inspect_source, inspect_features, remove, refresh, move_up, move_down):
             layer_actions.addWidget(action)
         side_layout.addLayout(layer_actions)
         opacity_row = QHBoxLayout()
@@ -587,6 +589,56 @@ class MapTab(QWidget):
             f"Overture derivative loaded · {count} features · SHA-256 {digest} · "
             f"manifest: {manifest} · raw GeoParquet unchanged."
         )
+
+    def inspect_selected_features(self):
+        item = self.layer_list.currentItem()
+        if item is None:
+            QMessageBox.information(self, tr("Feature details"), tr("Select a layer first."))
+            return
+        layer_id = item.data(Qt.ItemDataRole.UserRole)
+        try:
+            record = next(
+                record for record in self.layer_registry.list()
+                if record.layer_id == layer_id
+            )
+            if record.source_type != "geojson":
+                QMessageBox.information(
+                    self, tr("Feature details"),
+                    "La inspección de atributos individuales está disponible actualmente para capas GeoJSON."
+                )
+                return
+            from earthdetail.feature_inspector import inspect_geojson_features
+            features = inspect_geojson_features(record.source_path)
+            dialog = QDialog(self)
+            dialog.setWindowTitle(f"Elementos · {record.name}")
+            dialog.resize(900, 560)
+            layout = QVBoxLayout(dialog)
+            summary = QLabel(
+                f"{len(features)} elementos · archivo original sin modificar"
+            )
+            layout.addWidget(summary)
+            table = QTableWidget(0, 4)
+            table.setHorizontalHeaderLabels(["ID", "Geometría", "Atributos", "Procedencia"])
+            table.setRowCount(len(features))
+            for row, feature in enumerate(features):
+                values = [
+                    feature.feature_id,
+                    feature.geometry_type,
+                    json.dumps(feature.properties, ensure_ascii=False, sort_keys=True),
+                    json.dumps(feature.source_manifest, ensure_ascii=False, sort_keys=True)
+                    if feature.source_manifest is not None else "Manifiesto no disponible",
+                ]
+                for column, value in enumerate(values):
+                    table.setItem(row, column, QTableWidgetItem(value))
+            table.resizeColumnsToContents()
+            table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(table)
+            close_button = QPushButton("Cerrar")
+            close_button.clicked.connect(dialog.accept)
+            layout.addWidget(close_button)
+            dialog.exec()
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, StopIteration) as exc:
+            QMessageBox.warning(self, tr("Feature details"), str(exc))
 
     def inspect_selected_source(self):
         item = self.layer_list.currentItem()
