@@ -98,10 +98,10 @@ Keep backups of the local project directory. Do not edit the raw snapshot files 
 ## 11. Known limitations
 
 - Windows desktop is the primary packaged target.
-- Map data must be local; there is no online basemap in this release.
+- The optional PNOA background is a bounded WMS display image; other vector datasets must be loaded locally, and imagery is not cached as a raw source dataset.
 - The map viewer expects WGS84 coordinates and displays simplified feature geometry.
 - OSM discovery is bounded and subject to public Overpass availability and fair-use limits.
-- PNOA integration currently inspects service metadata only.
+- PNOA integration inspects service metadata and can display a bounded WMS image; it does not yet download/archive source orthophotos or LiDAR.
 - Catastro, LiDAR, BTN and SIGPAC connectors are not implemented yet.
 - No direct editing or export to OSM / BeamNG.Earth is implemented.
 
