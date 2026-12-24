@@ -1,0 +1,145 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from earthdetail.area import BoundingBox
+from earthdetail import overture
+
+
+def test_discover_latest_release_reads_stac(monkeypatch):
+    class Response:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self, size=-1):
+            return json.dumps({"latest": "2026-12-16.0"}).encode()
+
+    monkeypatch.setattr(overture, "urlopen", lambda *args, **kwargs: Response())
+    release = overture.discover_latest_release()
+    assert release.release_id == "2026-12-16.0"
+
+
+@pytest.mark.parametrize("payload", [
+    b"not-json",
+    b'{"links":[]}',
+    b'{"latest":"../../evil"}',
+])
+def test_discover_latest_release_rejects_invalid_catalogue(monkeypatch, payload):
+    class Response:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self, size=-1):
+            return payload
+
+    monkeypatch.setattr(overture, "urlopen", lambda *args, **kwargs: Response())
+    with pytest.raises(RuntimeError):
+        overture.discover_latest_release()
+
+
+def test_discover_latest_release_enforces_response_limit(monkeypatch):
+    class Response:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self, size=-1):
+            return b"x" * (size + 1)
+
+    monkeypatch.setattr(overture, "urlopen", lambda *args, **kwargs: Response())
+    with pytest.raises(RuntimeError, match="2 MiB"):
+        overture.discover_latest_release()
+
+
+def test_download_overture_uses_exact_release_and_writes_manifest(tmp_path, monkeypatch):
+    calls = {}
+
+    class Reader:
+        schema = "mock-schema"
+
+    def record_batch_reader(feature_type, *, bbox, release, stac):
+        calls.update(feature_type=feature_type, bbox=bbox, release=release, stac=stac)
+        return Reader()
+
+    class Writer:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+
+    def get_writer(fmt, path, *, schema):
+        assert fmt == "geoparquet"
+        assert schema == "mock-schema"
+        Path(path).write_bytes(b"PAR1mock parquet payload")
+        return Writer()
+
+    monkeypatch.setitem(__import__("sys").modules, "overturemaps", type("M", (), {
+        "record_batch_reader": staticmethod(record_batch_reader)
+    })())
+    monkeypatch.setitem(__import__("sys").modules, "overturemaps.writers", type("W", (), {
+        "copy": staticmethod(lambda reader, writer: None),
+        "get_writer": staticmethod(get_writer),
+    })())
+
+    destination = tmp_path / "buildings.parquet"
+    result = overture.download_overture(
+        "building",
+        BoundingBox(-6.2, 40.2, -6.1, 40.3),
+        destination,
+        zone_id="azabal",
+        release=overture.OvertureRelease("2026-12-16.0"),
+    )
+    assert calls == {
+        "feature_type": "building",
+        "bbox": (-6.2, 40.2, -6.1, 40.3),
+        "release": "2026-12-16.0",
+        "stac": True,
+    }
+    assert result.data_path.exists()
+    assert result.manifest_path.exists()
+    manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+    assert manifest["sha256"] == result.sha256
+    assert "2026-12-16.0" in manifest["product"]
+    assert manifest["coverage"].startswith("WGS84 bbox")
+
+
+def test_download_overture_refuses_overwrite(tmp_path):
+    destination = tmp_path / "existing.parquet"
+    destination.write_bytes(b"keep")
+    with pytest.raises(FileExistsError):
+        overture.download_overture(
+            "building",
+            BoundingBox(-6.2, 40.2, -6.1, 40.3),
+            destination,
+            zone_id="azabal",
+            release=overture.OvertureRelease("2026-12-16.0"),
+        )
+
+
+@pytest.mark.parametrize("bounds", [
+    BoundingBox(-10, 40, -7, 41),
+    BoundingBox(-10, 40, -9, 43),
+])
+def test_download_overture_limits_area_size(tmp_path, bounds):
+    with pytest.raises(ValueError, match="AOI"):
+        overture.download_overture(
+            "building",
+            bounds,
+            tmp_path / "too-large.parquet",
+            zone_id="azabal",
+            release=overture.OvertureRelease("2026-12-16.0"),
+        )
+
+
+def test_download_overture_rejects_unknown_feature_type(tmp_path):
+    with pytest.raises(ValueError, match="Unsupported"):
+        overture.download_overture(
+            "planet",
+            BoundingBox(-6.2, 40.2, -6.1, 40.3),
+            tmp_path / "data.parquet",
+            zone_id="azabal",
+            release=overture.OvertureRelease("2026-12-16.0"),
+        )
