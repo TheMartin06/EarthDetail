@@ -2,21 +2,40 @@
 
 All notable project changes are recorded here. EarthDetail is in early development; releases are development previews, not feature-complete GIS software.
 
+## [0.3.0] - 2026-12-24
+
+### Added
+- Readable Markdown comparison reports in the desktop app and CLI, while preserving JSON output for scripts.
+- Configurable polygon-overlap and approximate line/point-distance thresholds in desktop source comparison.
+- Side-by-side source overlay in the map viewer, with distinct source A/B styling.
+- Validated feature inventory for both comparison inputs, including generated display IDs when source IDs are absent.
+- Individual feature selection, map highlighting and transfer into the human-review queue.
+- Source provenance retention for reviewed comparison features, including source path, SHA-256 and verified sidecar manifest metadata when available.
+- Candidate review filters by decision status and source text, with full-queue counters.
+- PNOA WMS map background loading with live layer discovery, saved-zone extents and bounded image requests.
+- Persistent independent map source layers for multiple local GeoJSON and saved OSM JSON inputs, with per-layer visibility, reload, detach and startup restoration.
+- Documentation for the expanded comparison, review, PNOA map background and multi-source layer workflows.
+
+### Changed
+- The map viewer now supports multiple independent local vector source layers instead of replacing the previously loaded source.
+- Comparison results are presented as reviewable reports and map overlays rather than requiring users to inspect raw JSON.
+- Layer registry documentation now describes the integrated desktop workflow and its current boundaries.
+
+### Safety and limitations
+- Possible spatial matches remain unverified candidates and require human inspection.
+- Source files remain unchanged; detaching a layer does not delete its underlying file.
+- PNOA imagery is requested as a bounded WMS display image; this release does not provide raw orthophoto or LiDAR dataset downloads.
+- The map viewer remains read-only and currently supports local WGS84 GeoJSON and saved OSM JSON vectors.
+- No automatic OSM upload, external dataset write, or direct BeamNG.Earth world-generation integration is performed.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
-- Conservative comparison of two WGS84 GeoJSON FeatureCollections: exact geometry matches, possible same-category polygon envelope overlaps, approximate line/point envelope proximity and unmatched features. Candidate distances are included for manual review.
-- CLI `earthdetail compare` with configurable overlap threshold and JSON report output.
-- Documentation describing comparison limits and human-review requirements.
-- Persistent local candidate review queue for GeoJSON FeatureCollections.
-- Deterministic candidate IDs and duplicate-safe re-imports per zone and source label.
-- Explicit accept/reject decisions with timestamped review history and optional reviewer notes.
-- Local GeoJSON export containing accepted candidates only, with EarthDetail review metadata and full review history.
-- Candidate imports reject malformed GeoJSON geometry before it enters the review queue.
-- Desktop candidate detail inspection for full properties, geometry and review history.
-- CLI commands for importing, listing, deciding and exporting candidates.
-- Automated tests for persistence, deduplication, decisions and export filtering.
-- Documentation for the review workflow and its safety boundaries.
+- Conservative cross-source comparison for two WGS84 GeoJSON FeatureCollections.
+- Persistent local candidate review queue with duplicate-safe imports, explicit accept/reject decisions and review history.
+- Local export of accepted candidates only, with EarthDetail review metadata.
+- CLI commands for comparison and candidate review.
+- Initial desktop source comparison and candidate review interfaces.
 
 ### Safety
 - Candidate import never implies acceptance.
@@ -35,14 +54,7 @@ All notable project changes are recorded here. EarthDetail is in early developme
 - PySide6 desktop application and Windows single-file executable build workflow.
 - Verified stable-release updater foundation.
 - First local vector Map viewer for WGS84 GeoJSON and saved OSM snapshots, with pan, zoom and basic layer visibility.
-- Desktop user guide and documented current limitations.
 
-### Not included yet
-- PNOA imagery or LiDAR download and rendering.
-- Catastro, BTN or SIGPAC live connectors.
-- Cross-source conflation, completeness scoring or automated feature proposals.
-- Geometry editing, snapping, digitising or map-based change review.
-- OSM upload or direct BeamNG.Earth integration.
-
+[0.3.0]: https://github.com/TheMartin06/EarthDetail/releases/tag/v0.3.0
 [0.2.0]: https://github.com/TheMartin06/EarthDetail/releases/tag/v0.2.0
 [0.1.0]: https://github.com/TheMartin06/EarthDetail/releases/tag/v0.1.0
