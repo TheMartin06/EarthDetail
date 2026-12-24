@@ -618,7 +618,7 @@ class MapTab(QWidget):
             )
             layout.addWidget(summary)
             search = QLineEdit()
-            search.setPlaceholderText("Buscar por ID, geometría o atributos…")
+            search.setPlaceholderText(tr("Search by ID, geometry or attributes…"))
             layout.addWidget(search)
             table = QTableWidget(0, 4)
             table.setHorizontalHeaderLabels(["ID", "Geometría", "Atributos", "Procedencia"])
