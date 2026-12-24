@@ -706,17 +706,17 @@ def main() -> int:
             status_note.setWordWrap(True)
             layout.addWidget(status_note)
             regional_status = list_pnoa_status()
-            status_table = QTableWidget(len(regional_status), 8)
+            status_table = QTableWidget(len(regional_status), 9)
             status_table.setHorizontalHeaderLabels(
-                ["Flight lot", "Region", "Year", "Pixel size", "Maximum-current mosaic", "Mosaic created", "Checked", "Dataset metadata"]
+                ["Flight lot", "Region", "Flight year", "Flight GSD", "Ortho pixel", "Flight date", "Mosaic", "Checked", "Dataset metadata"]
             )
             for row, lot in enumerate(regional_status):
                 values = (
                     lot.lot_id, lot.region, str(lot.flight_year),
-                    f"{lot.pixel_size_m:.2f} m",
+                    f"{lot.flight_gsd_m:.2f} m", f"{lot.orthophoto_pixel_size_m:.2f} m",
+                    lot.flight_date,
                     "Listed available" if lot.maximum_current_available else "Not listed",
-                    lot.mosaic_created_on or "Unknown", lot.status_checked_on,
-                    lot.dataset_metadata_url or "Not published",
+                    lot.status_checked_on, lot.dataset_metadata_url or "Not published",
                 )
                 for col, value in enumerate(values):
                     status_table.setItem(row, col, QTableWidgetItem(value))
