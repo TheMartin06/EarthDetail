@@ -41,3 +41,12 @@ def test_area_is_explicitly_wgs84():
     assert area.to_dict()["crs"] == "EPSG:4326"
     with pytest.raises(ValueError, match="EPSG:4326"):
         AreaOfInterest("bad", "Bad", area.bounds, crs="EPSG:25829")
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("coordinate", ["west", "south", "east", "north"])
+def test_rejects_non_finite_bounding_box_coordinates(coordinate, value):
+    values = {"west": 0.0, "south": 0.0, "east": 1.0, "north": 1.0}
+    values[coordinate] = value
+    with pytest.raises(ValueError, match="finite"):
+        BoundingBox(**values)
