@@ -154,7 +154,7 @@ def test_download_rejects_case_insensitive_spaced_dtd_declaration(tmp_path, monk
 
 def test_download_rejects_invalid_utf8_xml(tmp_path, monkeypatch):
     fake_pyproj(monkeypatch)
-    payload = b'<?xml version="1.0" encoding="UTF-8"?><FeatureCollection>\\xff</FeatureCollection>'
+    payload = b'<?xml version="1.0" encoding="UTF-8"?><FeatureCollection>\xff</FeatureCollection>'
     monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
     with pytest.raises(RuntimeError, match="UTF-8 encoding"):
         download.download_catastro_gml(
