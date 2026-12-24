@@ -41,7 +41,7 @@ def main() -> int:
         from PySide6.QtCore import QThread, QTimer, Signal
         from PySide6.QtWidgets import (
             QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QInputDialog,
-            QLabel, QMainWindow, QMessageBox, QPushButton, QTabWidget,
+            QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QTabWidget,
             QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
         )
     except ImportError:
@@ -453,6 +453,18 @@ def main() -> int:
             for button in (import_button, accept_button, reject_button, export_button, refresh_button):
                 buttons.addWidget(button)
             layout.addLayout(buttons)
+            filters = QHBoxLayout()
+            filters.addWidget(QLabel("Status:"))
+            self.review_status_filter = QComboBox()
+            self.review_status_filter.addItems(["All", "proposed", "accepted", "rejected"])
+            self.review_status_filter.currentTextChanged.connect(self.refresh_review_queue)
+            filters.addWidget(self.review_status_filter)
+            filters.addWidget(QLabel("Source contains:"))
+            self.review_source_filter = QLineEdit()
+            self.review_source_filter.setPlaceholderText("Filter by source label or filename")
+            self.review_source_filter.textChanged.connect(self.refresh_review_queue)
+            filters.addWidget(self.review_source_filter, 1)
+            layout.addLayout(filters)
             self.review_table = QTableWidget(0, 5)
             self.review_table.setHorizontalHeaderLabels(
                 ["Candidate ID", "Zone", "Source", "Status", "Properties"]
@@ -470,7 +482,15 @@ def main() -> int:
 
         def refresh_review_queue(self) -> None:
             try:
-                records = self.review_queue.list()
+                all_records = self.review_queue.list()
+                status_filter = self.review_status_filter.currentText()
+                source_filter = self.review_source_filter.text().strip().casefold()
+                records = tuple(
+                    item for item in all_records
+                    if (status_filter == "All" or item.status == status_filter)
+                    and (not source_filter or source_filter in item.source.casefold()
+                         or source_filter in str(item.source_metadata).casefold())
+                )
             except (OSError, ValueError) as exc:
                 QMessageBox.critical(self, "Review queue error", str(exc))
                 return
@@ -482,12 +502,12 @@ def main() -> int:
                 )
                 for col, value in enumerate(values):
                     self.review_table.setItem(row, col, QTableWidgetItem(str(value)))
-            counts = {status: sum(item.status == status for item in records)
+            counts = {status: sum(item.status == status for item in all_records)
                       for status in ("proposed", "accepted", "rejected")}
             self.review_message.setText(
-                f"Queue: {self.review_queue.path}\n"
+                f"Showing {len(records)} of {len(all_records)} candidates · "
                 f"Proposed: {counts['proposed']} · Accepted: {counts['accepted']} · "
-                f"Rejected: {counts['rejected']}"
+                f"Rejected: {counts['rejected']}\nQueue: {self.review_queue.path}"
             )
 
         def show_review_candidate_details(self, row: int, _column: int) -> None:
