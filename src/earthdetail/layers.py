@@ -87,6 +87,36 @@ class LayerRegistry:
         )
         self._write(tuple(records.values()))
 
+    def set_opacity(self, layer_id: str, opacity: float) -> None:
+        records = {item.layer_id: item for item in self.list()}
+        if layer_id not in records:
+            raise KeyError(layer_id)
+        item = records[layer_id]
+        records[layer_id] = LayerRecord(
+            item.layer_id, item.name, item.source_type, item.source_path,
+            item.visible, opacity, item.order, item.metadata,
+        )
+        self._write(tuple(records.values()))
+
+    def move(self, layer_id: str, direction: int) -> None:
+        if direction not in {-1, 1}:
+            raise ValueError("direction must be -1 (up) or 1 (down)")
+        ordered = list(self.list())
+        index = next((i for i, item in enumerate(ordered) if item.layer_id == layer_id), None)
+        if index is None:
+            raise KeyError(layer_id)
+        target = index + direction
+        if not 0 <= target < len(ordered):
+            return
+        ordered[index], ordered[target] = ordered[target], ordered[index]
+        self._write(tuple(
+            LayerRecord(
+                item.layer_id, item.name, item.source_type, item.source_path,
+                item.visible, item.opacity, order, item.metadata,
+            )
+            for order, item in enumerate(ordered)
+        ))
+
     def remove(self, layer_id: str) -> None:
         records = {item.layer_id: item for item in self.list()}
         if layer_id not in records:
