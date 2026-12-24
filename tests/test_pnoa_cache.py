@@ -7,10 +7,12 @@ from earthdetail.pnoa_cache import save_wms_image
 from earthdetail.wms import WMSMapImage
 
 
-def sample_image():
+def sample_image(width=200, height=100):
+    header = b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR"
+    header += width.to_bytes(4, "big") + height.to_bytes(4, "big")
     return WMSMapImage(
-        b"\x89PNG\r\n\x1a\n" + b"fake-png-payload",
-        "image/png", (-6.2, 40.1, -6.0, 40.3), 200, 100, "pnoa:current",
+        header + b"fake-png-payload",
+        "image/png", (-6.2, 40.1, -6.0, 40.3), width, height, "pnoa:current",
     )
 
 
@@ -66,3 +68,16 @@ def test_save_wms_image_rejects_existing_sidecar(tmp_path):
             attribution="IGN", licence="terms",
         )
     assert (tmp_path / "pnoa.pgw").read_text(encoding="ascii") == "keep"
+
+
+
+def test_save_wms_image_rejects_mismatched_png_dimensions(tmp_path):
+    image = WMSMapImage(
+        sample_image().image_bytes, "image/png",
+        (-6.2, 40.1, -6.0, 40.3), 400, 200, "pnoa:current",
+    )
+    with pytest.raises(ValueError, match="IHDR dimensions"):
+        save_wms_image(
+            image, tmp_path / "pnoa.png",
+            endpoint="https://example.invalid/wms", attribution="IGN", licence="terms",
+        )
