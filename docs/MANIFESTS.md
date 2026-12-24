@@ -32,6 +32,21 @@ Optional fields include source URL, attribution, source CRS, coverage descriptio
 
 The example is illustrative and does not describe an acquired real dataset. Replace placeholder values before recording a real source.
 
+## Sidecar naming and review provenance
+
+For a dataset named `dataset.geojson`, save its manifest beside it as
+`dataset.manifest.json`. EarthDetail's Source comparison review bridge looks
+for this exact sidecar name. When present, it validates the manifest and checks
+that its SHA-256 matches the current source file before queuing the selected
+feature. A mismatch blocks the import rather than attaching misleading
+provenance.
+
+Each queued comparison feature also records the absolute local source path,
+source side (A or B), and SHA-256 of the source file. If no sidecar exists, the
+file identity is still retained, but provider, product, licence and acquisition
+details remain unknown; EarthDetail does not invent them. The manifest and
+checksum are copied into the candidate's review metadata and accepted export.
+
 ## Integrity and handling
 
 Use `earthdetail.manifest.sha256_file(path)` to hash large files in chunks. Keep raw source files unchanged. Derived outputs should receive their own manifest and list the processing steps. Store private or licensed source data locally; do not commit it to this repository. A checksum proves file identity, not authenticity, accuracy, ownership or licensing.
