@@ -115,7 +115,7 @@ def download_catastro_gml(
         xml_text = payload.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise RuntimeError("Catastro WFS XML must use UTF-8 encoding.") from exc
-    if re.search(r"<!\\s*(?:DOCTYPE|ENTITY)\\b", xml_text, flags=re.IGNORECASE):
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_text, flags=re.IGNORECASE):
         raise RuntimeError("Catastro WFS response contains a prohibited DTD/entity declaration.")
     try:
         root = ET.fromstring(xml_text)
