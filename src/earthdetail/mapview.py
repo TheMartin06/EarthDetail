@@ -15,7 +15,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QPolygonF, QImage, QPi
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QGraphicsScene, QGraphicsView, QHBoxLayout,
     QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget, QInputDialog,
-    QListWidget, QListWidgetItem, QSlider,
+    QListWidget, QListWidgetItem, QSlider, QSplitter,
 )
 
 
@@ -402,23 +402,25 @@ class MapTab(QWidget):
         for button in (open_geo, open_osm, overture_export, pnoa, local_cog, save_pnoa, fit, clear):
             buttons.addWidget(button)
         layout.addLayout(buttons)
+        # The map is the primary workspace; layer management lives in a compact side panel.
+        workspace = QSplitter(Qt.Orientation.Horizontal)
+        side_panel = QWidget()
+        side_layout = QVBoxLayout(side_panel)
+        side_layout.addWidget(QLabel(tr("Project layers (uncheck to hide; remove only detaches the source):")))
         self.layer_list = QListWidget()
-        self.layer_list.setMaximumHeight(150)
-        layout.addWidget(QLabel(tr("Project layers (uncheck to hide; remove only detaches the source):")))
-        layout.addWidget(self.layer_list)
-        layer_actions = QHBoxLayout()
+        self.layer_list.setMinimumWidth(210)
+        self.layer_list.setMaximumWidth(330)
+        side_layout.addWidget(self.layer_list, 1)
+        layer_actions = QVBoxLayout()
         remove = QPushButton(tr("Remove selected layer"))
         refresh = QPushButton(tr("Reload selected layer"))
-        layer_actions.addWidget(remove)
-        layer_actions.addWidget(refresh)
         move_up = QPushButton(tr("Move up"))
         move_down = QPushButton(tr("Move down"))
         move_up.clicked.connect(lambda: self.move_selected_layer(-1))
         move_down.clicked.connect(lambda: self.move_selected_layer(1))
-        layer_actions.addWidget(move_up)
-        layer_actions.addWidget(move_down)
-        layer_actions.addStretch(1)
-        layout.addLayout(layer_actions)
+        for action in (remove, refresh, move_up, move_down):
+            layer_actions.addWidget(action)
+        side_layout.addLayout(layer_actions)
         opacity_row = QHBoxLayout()
         opacity_row.addWidget(QLabel(tr("Selected layer opacity:")))
         self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
@@ -429,8 +431,13 @@ class MapTab(QWidget):
         opacity_row.addWidget(self.opacity_slider, 1)
         self.opacity_label = QLabel(tr("100%"))
         opacity_row.addWidget(self.opacity_label)
-        layout.addLayout(opacity_row)
-        layout.addWidget(self.map, 1)
+        side_layout.addLayout(opacity_row)
+        workspace.addWidget(side_panel)
+        workspace.addWidget(self.map)
+        workspace.setStretchFactor(0, 0)
+        workspace.setStretchFactor(1, 1)
+        workspace.setSizes([260, 1000])
+        layout.addWidget(workspace, 1)
         self.status = QLabel(tr("No local dataset loaded."))
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
