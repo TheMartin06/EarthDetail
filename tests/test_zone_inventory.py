@@ -19,7 +19,7 @@ def test_inventory_counts_geojson_and_verifies_matching_manifest(tmp_path):
     source = write_fc(tmp_path / "building.geojson")
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     manifest = {"zone_id": "azabal", "provider": "Example", "product": "Buildings",
-                "licence": "CC BY 4.0", "sha256": digest}
+                "licence": "CC BY 4.0", "acquired_at": "2026-12-01", "sha256": digest}
     source.with_suffix(".geojson.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     result = build_zone_inventory("azabal", tmp_path)
     assert result["coverage_claim"] is False
