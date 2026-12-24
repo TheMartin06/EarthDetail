@@ -414,11 +414,13 @@ class MapTab(QWidget):
         layer_actions = QVBoxLayout()
         remove = QPushButton(tr("Remove selected layer"))
         refresh = QPushButton(tr("Reload selected layer"))
+        inspect_source = QPushButton(tr("Inspect source details"))
+        inspect_source.clicked.connect(self.inspect_selected_source)
         move_up = QPushButton(tr("Move up"))
         move_down = QPushButton(tr("Move down"))
         move_up.clicked.connect(lambda: self.move_selected_layer(-1))
         move_down.clicked.connect(lambda: self.move_selected_layer(1))
-        for action in (remove, refresh, move_up, move_down):
+        for action in (inspect_source, remove, refresh, move_up, move_down):
             layer_actions.addWidget(action)
         side_layout.addLayout(layer_actions)
         opacity_row = QHBoxLayout()
@@ -585,6 +587,47 @@ class MapTab(QWidget):
             f"Overture derivative loaded · {count} features · SHA-256 {digest} · "
             f"manifest: {manifest} · raw GeoParquet unchanged."
         )
+
+    def inspect_selected_source(self):
+        item = self.layer_list.currentItem()
+        if item is None:
+            QMessageBox.information(self, tr("Source details"), tr("Select a layer to inspect its source file."))
+            return
+        layer_id = item.data(Qt.ItemDataRole.UserRole)
+        try:
+            record = next(
+                record for record in self.layer_registry.list()
+                if record.layer_id == layer_id
+            )
+            source = Path(record.source_path)
+            if not source.is_file():
+                QMessageBox.warning(
+                    self, tr("Source details"),
+                    f"Archivo de origen no disponible:\\n{source}"
+                )
+                return
+            import hashlib
+            digest = hashlib.sha256()
+            with source.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            stat = source.stat()
+            details = (
+                f"Nombre: {record.name}\\n"
+                f"Tipo de fuente: {record.source_type}\\n"
+                f"Archivo: {source}\\n"
+                f"Tamaño: {stat.st_size:,} bytes\\n"
+                f"Última modificación: {stat.st_mtime:.0f} (Unix)\\n"
+                f"SHA-256: {digest.hexdigest()}\\n"
+                f"Visible: {'Sí' if record.visible else 'No'}\\n"
+                f"Opacidad: {record.opacity:.0%}\\n"
+                f"Orden: {record.order}\\n"
+                f"Metadatos de la capa: {json.dumps(record.metadata, ensure_ascii=False, indent=2)}\\n\\n"
+                "La huella SHA-256 identifica el archivo actual. No sustituye a la licencia ni al manifiesto de procedencia."
+            )
+            QMessageBox.information(self, tr("Source details"), details)
+        except (OSError, ValueError, KeyError, StopIteration) as exc:
+            QMessageBox.warning(self, tr("Source details"), str(exc))
 
     def selected_layer_changed(self, current, previous=None):
         if current is None:
