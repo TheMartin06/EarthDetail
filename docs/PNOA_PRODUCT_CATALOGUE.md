@@ -1,0 +1,67 @@
+# PNOA product catalogue and coverage
+
+EarthDetail now distinguishes the official PNOA imagery product families rather
+than treating every image endpoint as the same dataset.
+
+## Product families
+
+| Product | Unit / format | Meaning in EarthDetail |
+|---|---|---|
+| Máxima Actualidad | MTN25 sheet / COG | Latest definitive mosaic; WMS/WMTS preview and CNIG download catalogue |
+| Annual orthophotos | MTN25 sheet / COG (older editions may differ) | Historical comparison by flight year |
+| Provisional orthophotos | 1:5,000 sheet / COG | Expedited or rapid provisional imagery; not definitive |
+| Photogrammetric frames | Individual frame / ECW or COG | Source aerial frames, not a finished orthophoto |
+| True orthophotos | Urban nucleus / COG | Selective urban coverage, not assumed in rural areas |
+
+Official product descriptions:
+- PNOA products for download: https://pnoa.ign.es/pnoa-imagen/productos-a-descarga
+- PNOA catalogue and use cases: https://pnoa.ign.es/pnoa-imagen/catalogo-y-casos-de-uso
+- Maximum-current orthophotos: https://pnoa.ign.es/pnoa-imagen/ortofotos-pnoa-maxima-actualidad
+- CNIG maximum-current product: https://centrodedescargas.cnig.es/CentroDescargas/ortofoto-pnoa-maxima-actualidad
+- CNIG annual orthophotos: https://centrodedescargas.cnig.es/CentroDescargas/catalogo.do?Serie=PNOAH
+- CNIG provisional orthophotos: https://centrodedescargas.cnig.es/CentroDescargas/catalogo.do?Serie=PNOAP
+- CNIG photogrammetric frames: https://centrodedescargas.cnig.es/CentroDescargas/catalogo.do?Serie=FPNOA
+
+## Extremadura status snapshot
+
+The official PNOA project status table consulted on 24 December 2026 lists:
+
+- Extremadura Norte (EXT N): 2025 flight, 0.25 m pixel size, Máxima Actualidad mosaic available.
+- Extremadura Sur (EXT S): 2025 flight, 0.25 m pixel size, Máxima Actualidad mosaic available.
+
+This is regional flight-lot status, not a tile footprint. It does not establish
+the exact capture date, resolution at every pixel, or which MTN25 sheet covers
+a specific property or village. Before acquisition, use the CNIG catalogue to
+locate the intersecting MTN25 sheet and inspect its XML metadata and auxiliary
+coverage polygons.
+
+The official status page is:
+https://pnoa.ign.es/pnoa-imagen/estado-del-proyecto
+
+## 2026 provisional updates
+
+CNIG's 23 December 2026 notice reports new provisional 2026 imagery for
+Galicia, País Vasco and La Rioja (expedited), and Castilla y León Oeste (rapid).
+This does not mean Extremadura has a 2026 provisional update. A separate CNIG
+notice from 26 January 2026 reported 2025 rapid provisional imagery for
+Extremadura and Murcia.
+
+Provisional imagery must remain labelled as provisional and must not silently
+replace definitive Máxima Actualidad or annual mosaics.
+
+## Current implementation boundary
+
+Implemented:
+- Product-level catalogue in EarthDetail.
+- Dated regional status snapshot for Extremadura.
+- PNOA WMS/WMTS capability inspection and bounded WMS image preview/cache.
+
+Not yet implemented:
+- Automatic MTN25 sheet intersection and exact per-tile metadata discovery.
+- Direct automated COG download with resumable transfer and licence confirmation.
+- Automated reading of the CNIG catalogue's changing file inventory.
+
+Until those capabilities exist, the application labels the download pages as
+search/catalogue access, not as a working direct-download connector. The
+regional status snapshot is dated and should be refreshed from the official
+status page before making a new acquisition decision.
