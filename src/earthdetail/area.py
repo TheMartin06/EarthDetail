@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,6 +16,8 @@ class BoundingBox:
         values = (self.west, self.south, self.east, self.north)
         if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in values):
             raise ValueError("Bounding box coordinates must be numeric")
+        if any(not isfinite(value) for value in values):
+            raise ValueError("Bounding box coordinates must be finite numbers")
         if not (-180 <= self.west <= 180 and -180 <= self.east <= 180):
             raise ValueError("Longitude must be between -180 and 180")
         if not (-90 <= self.south <= 90 and -90 <= self.north <= 90):
