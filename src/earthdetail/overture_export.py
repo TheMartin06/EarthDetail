@@ -6,7 +6,6 @@ receives its own manifest linked to the source file's SHA-256.
 from __future__ import annotations
 
 import json
-from datetime import date
 from pathlib import Path
 
 from earthdetail.manifest import (
@@ -49,11 +48,24 @@ def export_overture_geojson(
 
     try:
         import geopandas as gpd
+        import pyarrow.parquet as pq
     except ImportError as exc:
         raise RuntimeError(
             "GeoParquet map export requires the optional dependencies. "
             "Install EarthDetail with: pip install -e '.[overture-map]'"
         ) from exc
+
+    try:
+        parquet_metadata = pq.ParquetFile(source_path).metadata
+        if parquet_metadata.num_rows > max_features:
+            raise ValueError(
+                f"Source contains {parquet_metadata.num_rows} rows; limit is {max_features}. "
+                "Acquire a smaller area or export a narrower feature type."
+            )
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise RuntimeError(f"Could not inspect GeoParquet metadata: {exc}") from exc
 
     try:
         frame = gpd.read_parquet(source_path)
