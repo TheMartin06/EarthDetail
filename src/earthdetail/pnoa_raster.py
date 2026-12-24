@@ -36,10 +36,10 @@ def render_cog_preview(
     for the original COG. Raster bounds are transformed to WGS84 for map placement.
     """
     path = Path(source)
-    if not path.is_file():
-        raise FileNotFoundError(path)
     if path.suffix.lower() not in {".tif", ".tiff"}:
         raise ValueError("Select a GeoTIFF/COG file (.tif or .tiff).")
+    if not path.is_file():
+        raise FileNotFoundError(path)
     if path.stat().st_size <= 0 or path.stat().st_size > MAX_RASTER_FILE_BYTES:
         raise ValueError("Raster file is empty or exceeds the 2 GiB preview safety limit.")
     if isinstance(max_dimension, bool) or not 128 <= max_dimension <= MAX_PREVIEW_DIMENSION:
