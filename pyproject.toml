@@ -21,6 +21,7 @@ overture-map = ["overturemaps>=2.2.0,<3", "geopandas>=1.0"]
 mtn-grid = ["geopandas>=1.0", "pyogrio>=0.9"]
 catastro = ["pyproj>=3.6"]
 catastro-map = ["pyproj>=3.6", "geopandas>=1.0", "pyogrio>=0.9"]
+pnoa-raster = ["rasterio>=1.3.10", "numpy>=1.26", "Pillow>=10"]
 
 [project.scripts]
 earthdetail = "earthdetail.cli:main"
