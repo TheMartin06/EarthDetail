@@ -1,6 +1,6 @@
 # Cross-source comparison
 
-EarthDetail 0.2 adds a first conservative comparator for two GeoJSON FeatureCollections. It is intended to identify obvious geometry reuse and possible spatial correspondences for later human review.
+EarthDetail 0.3.0 includes a first conservative comparator for two GeoJSON FeatureCollections. It is intended to identify obvious geometry reuse and possible spatial correspondences for later human review.
 
 ## Command line
 
