@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
-import math
 
 from earthdetail.manifest import DatasetManifest, sha256_file, write_manifest
 from earthdetail.wms import WMSMapImage
