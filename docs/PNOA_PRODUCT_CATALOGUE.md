@@ -62,11 +62,10 @@ Implemented:
 - PNOA WMS/WMTS capability inspection and bounded WMS image preview/cache.
 
 Not yet implemented:
-- Automatic MTN25 sheet intersection and exact per-tile metadata discovery.
+- Automatic MTN25 sheet intersection is implemented when the official CNIG 2025 grid archive is supplied; exact per-tile product metadata discovery remains pending.
 - Direct automated COG download with resumable transfer and licence confirmation.
 - Automated reading of the CNIG catalogue's changing file inventory.
 
-Until those capabilities exist, the application labels the download pages as
-search/catalogue access, not as a working direct-download connector. The
+Until the exact CNIG per-file records and download URLs are resolved, the application labels the PNOA product pages as search/catalogue access, not as a working direct-download connector. The
 regional status snapshot is dated and should be refreshed from the official
 status page before making a new acquisition decision.
