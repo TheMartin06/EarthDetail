@@ -52,3 +52,9 @@ def test_oversized_response(monkeypatch):
     monkeypatch.setattr(catastro.urllib.request, "urlopen", lambda *a, **k: Response())
     with pytest.raises(RuntimeError, match="5 MiB"):
         catastro.inspect_catastro_wfs("buildings")
+
+def test_dtd_and_entity_declarations_are_rejected(monkeypatch):
+    payload = b'<!DOCTYPE x [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><Capabilities/>'
+    monkeypatch.setattr(catastro.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(payload))
+    with pytest.raises(RuntimeError, match="DTD/entity"):
+        catastro.inspect_catastro_wfs("buildings")
