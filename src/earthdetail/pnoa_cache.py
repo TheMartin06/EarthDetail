@@ -30,6 +30,12 @@ def save_wms_image(
         raise ValueError("Image extent is not a valid WGS84 bounding box.")
     if image.width < 1 or image.height < 1 or not image.image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("Image payload or dimensions are invalid.")
+    if len(image.image_bytes) < 24:
+        raise ValueError("PNG payload is truncated.")
+    png_width = int.from_bytes(image.image_bytes[16:20], "big")
+    png_height = int.from_bytes(image.image_bytes[20:24], "big")
+    if (png_width, png_height) != (image.width, image.height):
+        raise ValueError("PNG IHDR dimensions do not match the WMS response metadata.")
 
     target = Path(destination)
     if target.suffix.lower() != ".png":
