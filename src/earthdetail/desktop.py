@@ -110,6 +110,18 @@ def main() -> int:
             except (OSError, RuntimeError, ValueError) as exc:
                 self.finished_discovery.emit(None, str(exc))
 
+    class PNOARecordWorker(QThread):
+        finished_inspection = Signal(object, object)
+        def __init__(self, record_id: int, parent=None):
+            super().__init__(parent)
+            self.record_id = record_id
+        def run(self):
+            try:
+                from earthdetail.pnoa_records import inspect_pnoa_record
+                self.finished_inspection.emit(inspect_pnoa_record(self.record_id), None)
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.finished_inspection.emit(None, str(exc))
+
     class CatastroDownloadWorker(QThread):
         finished_download = Signal(object, object)
         def __init__(self, theme, bounds, destination, zone_id, epsg, parent=None):
@@ -166,6 +178,7 @@ def main() -> int:
             self.catastro_download_worker = None
             self.catastro_export_worker = None
             self.mtn25_worker = None
+            self.pnoa_record_worker = None
             self.last_osm_result: OSMDiscovery | None = None
 
             tabs = QTabWidget()
@@ -754,6 +767,19 @@ def main() -> int:
             self.mtn_output.setMaximumHeight(120)
             self.mtn_output.setPlaceholderText("MTN25 sheet matches will appear here.")
             layout.addWidget(self.mtn_output)
+            record_row = QHBoxLayout()
+            record_row.addWidget(QLabel("CNIG PNOA file record:"))
+            self.pnoa_record_button = QPushButton("Inspect record ID…")
+            self.pnoa_record_button.clicked.connect(self.run_pnoa_record_inspection)
+            record_row.addWidget(self.pnoa_record_button)
+            layout.addLayout(record_row)
+            self.pnoa_record_output = QTextEdit()
+            self.pnoa_record_output.setReadOnly(True)
+            self.pnoa_record_output.setMaximumHeight(130)
+            self.pnoa_record_output.setPlaceholderText(
+                "Inspect a record ID obtained from an official CNIG search result. Metadata only; no guessed download links."
+            )
+            layout.addWidget(self.pnoa_record_output)
             self.wms_output = QTextEdit()
             self.wms_output.setReadOnly(True)
             self.wms_output.setMaximumHeight(150)
@@ -987,6 +1013,39 @@ def main() -> int:
                 f"\nMap-ready layer created.\nGeoJSON: {data}\nManifest: {manifest}\n"
                 f"Features: {count}\nSHA-256: {digest}\n"
                 "Add this GeoJSON as a layer in the Map viewer. Raw GML remains unchanged."
+            )
+
+        def run_pnoa_record_inspection(self) -> None:
+            record_id, accepted = QInputDialog.getInt(
+                self, "Inspect CNIG PNOA record",
+                "Official CNIG detailArchivo record ID (sec):", 1, 1, 2147483647
+            )
+            if not accepted:
+                return
+            if self.pnoa_record_worker is not None and self.pnoa_record_worker.isRunning():
+                return
+            self.pnoa_record_button.setEnabled(False)
+            self.pnoa_record_output.setPlainText(f"Inspecting official CNIG record {record_id}…")
+            self.pnoa_record_worker = PNOARecordWorker(record_id, self)
+            self.pnoa_record_worker.finished_inspection.connect(self.pnoa_record_inspection_finished)
+            self.pnoa_record_worker.finished.connect(
+                lambda: self.pnoa_record_button.setEnabled(True)
+            )
+            self.pnoa_record_worker.start()
+
+        def pnoa_record_inspection_finished(self, record, error) -> None:
+            if error:
+                self.pnoa_record_output.setPlainText(f"CNIG record inspection failed: {error}")
+                return
+            self.pnoa_record_output.setPlainText(
+                f"Product: {record.product}\nFilename: {record.filename}\n"
+                f"Catalogue date: {record.published_date or 'Not supplied'}\n"
+                f"Format: {record.format} · Size: {record.size_mb if record.size_mb is not None else 'Unknown'} MB\n"
+                f"Scale: {record.scale or 'Not supplied'}\n"
+                f"Reference system: {record.reference_system or 'Not supplied'}\n"
+                f"Download unit: {record.download_unit or 'Not supplied'}\n"
+                f"Official detail: {record.detail_url}\n"
+                "Direct download URL: not exposed by this record reader; none has been guessed."
             )
 
         def refresh_mtn_zones(self) -> None:
