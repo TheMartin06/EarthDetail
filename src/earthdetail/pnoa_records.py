@@ -45,7 +45,7 @@ class _TextExtractor(HTMLParser):
 
 def _field(text: str, label: str) -> str | None:
     match = re.search(
-        rf"(?:^|\\s){re.escape(label)}\\s*:\\s*(.*?)(?=\\s+(?:Producto|Fichero|Fecha|Tamaño|Formato|Sistema de Referencia Geodésico|Unidad de descarga)\\s*:|$)",
+        rf"(?:^|\s){re.escape(label)}\s*:\s*(.*?)(?=\s+(?:Producto|Fichero|Fecha|Escala|Tamaño|Formato|Sistema de Referencia Geodésico|Unidad de descarga)\s*:|$)",
         text,
         flags=re.IGNORECASE,
     )
@@ -65,7 +65,7 @@ def parse_pnoa_record(record_id: int, html: str) -> PNOAFileRecord:
     filename = _field(text, "Fichero")
     if not product or "pnoa" not in product.casefold():
         raise ValueError("CNIG record is not identified as a PNOA product.")
-    if not filename or not re.fullmatch(r"[A-Za-z0-9_.-]+\\.(?:TIF|TIFF|XML|ZIP)", filename, re.IGNORECASE):
+    if not filename or not re.fullmatch(r"[A-Za-z0-9_.-]+\.(?:TIF|TIFF|XML|ZIP)", filename, re.IGNORECASE):
         raise ValueError("CNIG record has no safe, recognised PNOA filename.")
 
     date_value = _field(text, "Fecha")
