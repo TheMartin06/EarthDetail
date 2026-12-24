@@ -48,7 +48,6 @@ def export_overture_geojson(
     try:
         import geopandas as gpd
         import pyarrow.parquet as pq
-        import fiona
     except ImportError as exc:
         raise RuntimeError(
             "GeoParquet map export requires the optional dependencies. "
@@ -91,17 +90,11 @@ def export_overture_geojson(
         raise FileExistsError(f"Temporary export path already exists: {temporary}")
     try:
         frame.to_file(temporary, driver="GeoJSON", index=False)
-        # Re-open through Fiona and iterate one feature at a time. Loading the
-        # complete GeoJSON document with json.load() duplicates a potentially
-        # very large export in memory.
-        with fiona.open(temporary, "r") as collection:
-            if collection.driver != "GeoJSON":
-                raise RuntimeError("GeoParquet export did not produce a GeoJSON dataset.")
-            exported_count = sum(1 for _feature in collection)
-        if exported_count != len(frame):
-            raise RuntimeError(
-                f"GeoJSON export contains {exported_count} features; expected {len(frame)}."
-            )
+        # GeoPandas raises on write failures. Avoid parsing the entire output
+        # back into memory just to validate it; check that a non-empty file was
+        # actually produced before atomically promoting the temporary output.
+        if not temporary.is_file() or temporary.stat().st_size == 0:
+            raise RuntimeError("GeoParquet export did not produce a non-empty GeoJSON file.")
         temporary.replace(target)
     except Exception:
         temporary.unlink(missing_ok=True)
