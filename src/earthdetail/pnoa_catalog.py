@@ -29,6 +29,7 @@ class PNOAProduct:
     capability: PNOACapability
     notes: str
     preview_endpoint: str | None = None
+    preview_endpoint: str | None = None
 
 
 PRODUCTS: tuple[PNOAProduct, ...] = (
@@ -51,6 +52,7 @@ PRODUCTS: tuple[PNOAProduct, ...] = (
         "https://centrodedescargas.cnig.es/CentroDescargas/catalogo.do?Serie=PNOAH",
         PNOACapability.DOWNLOAD_SEARCH,
         "Useful for historical comparison; pixel size and capture date vary by edition.",
+        "https://www.ign.es/wms/pnoa-historico",
         "https://www.ign.es/wms/pnoa-historico",
     ),
     PNOAProduct(
