@@ -113,3 +113,29 @@ def discover_osm(
         water_features=count(lambda t: "waterway" in t or t.get("natural") == "water"),
         raw=data,
     )
+
+
+
+def format_osm_error(error: object) -> str:
+    """Return a concise Spanish explanation for common Overpass failures."""
+    message = str(error)
+    if "HTTP 502" in message or "HTTP 503" in message or "HTTP 504" in message:
+        return (
+            f"Consulta no disponible: Overpass ha respondido {message.split(';', 1)[0]}. "
+            "El servidor público está temporalmente saturado o no disponible. "
+            "No se ha guardado ningún dato. Espera unos minutos antes de volver a intentarlo; "
+            "no pulses repetidamente."
+        )
+    if "HTTP 429" in message:
+        return (
+            "Overpass ha limitado temporalmente las consultas (HTTP 429). "
+            "Espera antes de volver a intentarlo."
+        )
+    if "Could not reach Overpass" in message:
+        return (
+            "No se ha podido conectar con Overpass. Comprueba tu conexión a Internet "
+            "y vuelve a intentarlo más tarde."
+        )
+    if "invalid JSON" in message:
+        return "Overpass ha devuelto una respuesta que no se puede interpretar. Inténtalo más tarde."
+    return f"No se ha podido consultar OpenStreetMap: {message}"
