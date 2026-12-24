@@ -51,6 +51,7 @@ _TRANSLATIONS = {
     "Project layers (uncheck to hide; remove only detaches the source):": "Capas del proyecto (desmarca para ocultar; eliminar solo desconecta la fuente):",
     "Selected layer opacity:": "Opacidad de la capa seleccionada:",
     "No local dataset loaded.": "No hay ningún conjunto de datos local cargado.",
+    "Search by ID, geometry or attributes…": "Buscar por ID, geometría o atributos…",
     "Inspect individual elements": "Consultar elementos individuales",
     "Feature details": "Detalles del elemento",
     "Select a layer first.": "Primero selecciona una capa.",
