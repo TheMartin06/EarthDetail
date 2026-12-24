@@ -1,0 +1,105 @@
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from earthdetail.area import BoundingBox
+from earthdetail import catastro_download as download
+
+
+class Response:
+    def __init__(self, payload):
+        self.payload = payload
+    def __enter__(self):
+        return self
+    def __exit__(self, *args):
+        return False
+    def read(self, size=-1):
+        return self.payload[:size]
+
+
+def fake_pyproj(monkeypatch, scale=100_000):
+    class Transformer:
+        @staticmethod
+        def from_crs(source, target, *, always_xy):
+            assert source == "EPSG:4326"
+            assert target == "EPSG:25829"
+            assert always_xy is True
+            return SimpleNamespace(transform=lambda x, y: (x * scale, y * scale))
+    monkeypatch.setitem(sys.modules, "pyproj", SimpleNamespace(Transformer=Transformer))
+
+
+def test_download_preserves_raw_gml_and_manifest(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    payload = b"""<?xml version="1.0"?>
+    <wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0">
+      <wfs:member><bu:Building xmlns:bu="urn:test"/></wfs:member>
+      <wfs:member><bu:Building xmlns:bu="urn:test"/></wfs:member>
+    </wfs:FeatureCollection>"""
+    calls = {}
+    def fake_urlopen(request, timeout):
+        calls["url"] = request.full_url
+        calls["timeout"] = timeout
+        return Response(payload)
+    monkeypatch.setattr(download.urllib.request, "urlopen", fake_urlopen)
+
+    target = tmp_path / "azabal-buildings.gml"
+    data, manifest_path, count, digest = download.download_catastro_gml(
+        "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+        target, zone_id="azabal", epsg=25829,
+    )
+    assert data.read_bytes() == payload
+    assert count == 2
+    assert len(digest) == 64
+    assert "typenames=BU.BUILDING" in calls["url"]
+    assert "count=5000" in calls["url"]
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["sha256"] == digest
+    assert manifest["source_crs"] == "EPSG:25829"
+
+
+def test_download_refuses_overwrite_before_network(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    target = tmp_path / "existing.gml"
+    target.write_bytes(b"preserve")
+    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: pytest.fail("network called"))
+    with pytest.raises(FileExistsError):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+            target, zone_id="azabal", epsg=25829,
+        )
+    assert target.read_bytes() == b"preserve"
+
+
+def test_download_rejects_area_over_service_limit(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch, scale=1_000_000)
+    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: pytest.fail("network called"))
+    with pytest.raises(ValueError, match="4 km²"):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.21, 40.20, -6.19, 40.22),
+            tmp_path / "large.gml", zone_id="azabal", epsg=25829,
+        )
+
+
+def test_download_rejects_xml_exception_response(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    monkeypatch.setattr(download.urllib.request, "urlopen",
+                        lambda *a, **k: Response(b"<ows:ExceptionReport xmlns:ows='urn:test'/>"))
+    with pytest.raises(RuntimeError, match="FeatureCollection"):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+            tmp_path / "bad.gml", zone_id="azabal", epsg=25829,
+        )
+
+
+def test_download_rejects_dtd_payload(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    payload = b'<!DOCTYPE x [<!ENTITY e "x">]><FeatureCollection/>'
+    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
+    with pytest.raises(RuntimeError, match="DTD/entity"):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+            tmp_path / "bad.gml", zone_id="azabal", epsg=25829,
+        )
