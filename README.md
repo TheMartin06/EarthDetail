@@ -6,7 +6,7 @@ Independent, evidence-backed geospatial QA and enrichment toolkit for preparing 
 
 The desktop comparison workflow produces readable reports, overlays source A and B on the map, lists individual features and lets a reviewer highlight and transfer a selected feature into the review queue. Candidate provenance includes the source file path, SHA-256 and verified sidecar manifest metadata when available. The map can keep multiple local GeoJSON and saved OSM JSON layers visible independently.
 
-**Important boundaries:** PNOA is currently a bounded WMS display image, not a raw orthophoto download. LiDAR, BTN and SIGPAC acquisition connectors are not yet implemented. Catastro now supports bounded raw GML acquisition for saved project zones; map-ready conversion remains pending. The map is read-only and expects WGS84/EPSG:4326 vector coordinates. Possible spatial matches require human verification. EarthDetail does not automatically upload edits to OSM or modify BeamNG.Earth.
+**Important boundaries:** PNOA is currently a bounded WMS display image, not a raw orthophoto download. LiDAR, BTN and SIGPAC acquisition connectors are not yet implemented. Catastro supports bounded raw GML acquisition and provenance-verified GeoJSON map conversion for saved project zones (conversion dependencies remain optional). The map is read-only and expects WGS84/EPSG:4326 vector coordinates. Possible spatial matches require human verification. EarthDetail does not automatically upload edits to OSM or modify BeamNG.Earth.
 
 ## Download and updates
 
