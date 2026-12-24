@@ -1,6 +1,7 @@
 """Bounded, provenance-preserving raw acquisition from Catastro INSPIRE WFS."""
 from __future__ import annotations
 
+import math
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -52,6 +53,15 @@ def _projected_bbox(bounds: BoundingBox, epsg: int) -> tuple[float, float, float
         transformer.transform(longitude, latitude)
         for longitude, latitude in edge_points
     ]
+    if any(
+        not math.isfinite(coordinate)
+        for point in projected
+        for coordinate in point
+    ):
+        raise ValueError(
+            f"Could not project the complete AOI into EPSG:{epsg}; "
+            "the projected coordinates contain non-finite values."
+        )
     xs = [point[0] for point in projected]
     ys = [point[1] for point in projected]
     return min(xs), min(ys), max(xs), max(ys)
