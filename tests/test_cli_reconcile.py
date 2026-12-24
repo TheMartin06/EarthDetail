@@ -33,7 +33,7 @@ def test_cli_reconcile_reports_explicit_cross_source_match(tmp_path, capsys, mon
     assert result["matched_groups"][0]["members"][0]["source"] == "Catastro"
 
 
-def test_cli_reconcile_does_not_match_unrelated_namespaces(tmp_path, capsys, monkeypatch):
+def test_cli_reconcile_uses_operator_declared_shared_namespace(tmp_path, capsys, monkeypatch):
     left = write_fc(tmp_path / "left.geojson", "id", "123", "a")
     right = write_fc(tmp_path / "right.geojson", "id", "123", "b")
     monkeypatch.setattr("sys.argv", [
@@ -44,4 +44,5 @@ def test_cli_reconcile_does_not_match_unrelated_namespaces(tmp_path, capsys, mon
     ])
     assert main() == 0
     result = json.loads(capsys.readouterr().out)
-    assert result["matched_groups"] == []
+    assert len(result["matched_groups"]) == 1
+    assert result["matched_groups"][0]["identifier"] == "123"
