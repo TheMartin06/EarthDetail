@@ -32,6 +32,9 @@ def export_overture_geojson(
         raise ValueError("Source and destination must be different files.")
     if target.exists():
         raise FileExistsError(f"Refusing to overwrite derived data: {target}")
+    manifest_path = target.with_name(target.stem + ".manifest.json")
+    if manifest_path.exists():
+        raise FileExistsError(f"Refusing to overwrite derived manifest: {manifest_path}")
     if source_path.stat().st_size > MAX_SOURCE_BYTES:
         raise ValueError("Source exceeds the 2 GiB safety limit.")
     if not isinstance(max_features, int) or isinstance(max_features, bool) or not 1 <= max_features <= MAX_FEATURES:
@@ -100,7 +103,6 @@ def export_overture_geojson(
             "This is a derived view; the raw GeoParquet remains unchanged.",
         ),
     )
-    manifest_path = target.with_name(target.stem + ".manifest.json")
     try:
         write_manifest(manifest, manifest_path)
     except Exception:
