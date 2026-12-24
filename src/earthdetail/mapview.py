@@ -281,8 +281,9 @@ class WMSBackgroundWorker(QThread):
 
 
 class MapTab(QWidget):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, zone_registry=None):
         super().__init__(parent)
+        self.zone_registry = zone_registry
         self.map = GeoMapView()
         layout = QVBoxLayout(self)
         note = QLabel("Local vector preview · WGS84 GeoJSON and saved Overpass JSON · read-only")
@@ -321,23 +322,40 @@ class MapTab(QWidget):
         )
         if not ok or not layer.strip():
             return
-        text, ok = QInputDialog.getText(
-            self, "PNOA background extent",
-            "WGS84 bounds: west,south,east,north (decimal degrees):",
-            text="-6.40,40.10,-6.20,40.30",
-        )
-        if not ok:
-            return
-        try:
-            values = tuple(float(part.strip()) for part in text.split(","))
-            if len(values) != 4:
-                raise ValueError("Enter exactly four comma-separated coordinates.")
-            west, south, east, north = values
-            if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
-                raise ValueError("Enter a valid non-wrapping WGS84 extent.")
-        except ValueError as exc:
-            QMessageBox.warning(self, "PNOA background", str(exc))
-            return
+        values = None
+        if self.zone_registry is not None:
+            try:
+                zones = self.zone_registry.list()
+            except (OSError, ValueError) as exc:
+                QMessageBox.warning(self, "PNOA background", str(exc))
+                return
+            if zones:
+                labels = [f"{zone.name} ({zone.zone_id})" for zone in zones]
+                selected, ok = QInputDialog.getItem(
+                    self, "PNOA background zone", "Use a saved project zone:",
+                    labels, 0, False,
+                )
+                if not ok:
+                    return
+                values = zones[labels.index(selected)].bounds
+        if values is None:
+            text, ok = QInputDialog.getText(
+                self, "PNOA background extent",
+                "WGS84 bounds: west,south,east,north (decimal degrees):",
+                text="-6.40,40.10,-6.20,40.30",
+            )
+            if not ok:
+                return
+            try:
+                values = tuple(float(part.strip()) for part in text.split(","))
+                if len(values) != 4:
+                    raise ValueError("Enter exactly four comma-separated coordinates.")
+                west, south, east, north = values
+                if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+                    raise ValueError("Enter a valid non-wrapping WGS84 extent.")
+            except ValueError as exc:
+                QMessageBox.warning(self, "PNOA background", str(exc))
+                return
         self.status.setText("Requesting PNOA WMS image in the background…")
         self.wms_worker = WMSBackgroundWorker(layer.strip(), values, self)
         self.wms_worker.finished_image.connect(self.pnoa_background_finished)
