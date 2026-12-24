@@ -86,7 +86,9 @@ def build_zone_inventory(zone_id: str, data_dir: str | Path, *,
         raise FileNotFoundError(f"Data directory does not exist: {root}")
     if isinstance(max_files, bool) or not isinstance(max_files, int) or not 1 <= max_files <= 50000:
         raise ValueError("max_files must be between 1 and 50000")
-    paths = sorted((p for p in root.rglob("*") if p.is_file() and p.suffix.casefold() in SUPPORTED_SUFFIXES),
+    paths = sorted((p for p in root.rglob("*") if p.is_file()
+                    and p.suffix.casefold() in SUPPORTED_SUFFIXES
+                    and not p.name.casefold().endswith(".manifest.json")),
                    key=lambda p: str(p).casefold())
     if len(paths) > max_files:
         raise ValueError(f"Dataset file count {len(paths)} exceeds inventory limit {max_files}")
