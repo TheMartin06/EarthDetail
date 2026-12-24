@@ -55,3 +55,11 @@ def test_map_workspace_intro_is_in_spanish():
         "Multi-source map workspace · add several local WGS84 datasets, toggle each layer "
         "independently and keep the original files unchanged."
     )
+
+
+
+def test_zone_inventory_interface_vocabulary_is_spanish():
+    assert tr("Zone inventory") == "Inventario por zona"
+    assert tr("Generate inventory") == "Generar inventario"
+    assert tr("Data folder:") == "Carpeta de datos:"
+    assert tr("Create or select a zone first.") == "Primero crea o selecciona una zona."
