@@ -109,7 +109,7 @@ def main() -> int:
             tabs.addTab(self._build_zones_tab(), "Project zones")
             tabs.addTab(self._build_sources_tab(), "Source catalogue")
             tabs.addTab(self._build_osm_tab(), "OSM discovery")
-            tabs.addTab(MapTab(), "Map viewer")
+            tabs.addTab(MapTab(zone_registry=self.registry), "Map viewer")
             tabs.addTab(self._build_review_tab(), "Candidate review")
             tabs.addTab(self._build_compare_tab(), "Source comparison")
             self.setCentralWidget(tabs)
