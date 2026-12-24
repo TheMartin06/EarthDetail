@@ -60,8 +60,9 @@ def test_download_overture_uses_exact_release_and_writes_manifest(tmp_path, monk
     class Reader:
         schema = "mock-schema"
 
-    def record_batch_reader(feature_type, *, bbox, release, stac):
-        calls.update(feature_type=feature_type, bbox=bbox, release=release, stac=stac)
+    def record_batch_reader(feature_type, *, bbox, release, stac, connect_timeout, request_timeout):
+        calls.update(feature_type=feature_type, bbox=bbox, release=release, stac=stac,
+                     connect_timeout=connect_timeout, request_timeout=request_timeout)
         return Reader()
 
     class Writer:
@@ -78,6 +79,9 @@ def test_download_overture_uses_exact_release_and_writes_manifest(tmp_path, monk
 
     monkeypatch.setitem(__import__("sys").modules, "overturemaps", type("M", (), {
         "record_batch_reader": staticmethod(record_batch_reader)
+    })())
+    monkeypatch.setitem(__import__("sys").modules, "overturemaps.core", type("C", (), {
+        "StacIndexWarning": type("StacIndexWarning", (Warning,), {}),
     })())
     monkeypatch.setitem(__import__("sys").modules, "overturemaps.writers", type("W", (), {
         "copy": staticmethod(lambda reader, writer: None),
@@ -97,6 +101,8 @@ def test_download_overture_uses_exact_release_and_writes_manifest(tmp_path, monk
         "bbox": (-6.2, 40.2, -6.1, 40.3),
         "release": "2026-12-16.0",
         "stac": True,
+        "connect_timeout": 15,
+        "request_timeout": 120,
     }
     assert result.data_path.exists()
     assert result.manifest_path.exists()
