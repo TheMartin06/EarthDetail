@@ -16,7 +16,9 @@ from earthdetail.review import ReviewQueue
 from earthdetail.manifest import build_source_metadata
 from earthdetail.osm import OSMDiscovery, discover_osm
 from earthdetail.snapshot import save_osm_snapshot
-from earthdetail.pnoa_catalog import list_products as list_pnoa_products, STATUS_PAGE as PNOA_STATUS_PAGE
+from earthdetail.pnoa_catalog import (
+    list_products as list_pnoa_products, list_regional_status as list_pnoa_status,
+)
 from earthdetail.wms import (
     PNOA_HISTORICAL_WMS, PNOA_MAXIMUM_CURRENT_WMS, WMSCapabilities, inspect_wms,
 )
@@ -695,6 +697,29 @@ def main() -> int:
             pnoa_table.horizontalHeader().setStretchLastSection(True)
             pnoa_table.setMaximumHeight(210)
             layout.addWidget(pnoa_table)
+            status_note = QLabel(
+                "Published regional PNOA status snapshot (not an exact tile footprint). "
+                "For a selected zone, confirm the MTN25 sheet and its metadata in CNIG."
+            )
+            status_note.setWordWrap(True)
+            layout.addWidget(status_note)
+            regional_status = list_pnoa_status()
+            status_table = QTableWidget(len(regional_status), 6)
+            status_table.setHorizontalHeaderLabels(
+                ["Flight lot", "Region", "Year", "Pixel size", "Maximum-current mosaic", "Checked"]
+            )
+            for row, lot in enumerate(regional_status):
+                values = (
+                    lot.lot_id, lot.region, str(lot.flight_year),
+                    f"{lot.pixel_size_m:.2f} m",
+                    "Listed available" if lot.maximum_current_available else "Not listed",
+                    lot.status_checked_on,
+                )
+                for col, value in enumerate(values):
+                    status_table.setItem(row, col, QTableWidgetItem(value))
+            status_table.resizeColumnsToContents()
+            status_table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(status_table)
             self.wms_output = QTextEdit()
             self.wms_output.setReadOnly(True)
             self.wms_output.setMaximumHeight(150)
