@@ -41,7 +41,10 @@ def test_extremadura_regional_status_is_dated_and_caveated():
     lots = {item.lot_id: item for item in list_regional_status()}
     assert {"EXT N", "EXT S"} <= set(lots)
     assert lots["EXT N"].flight_year == 2025
-    assert lots["EXT N"].pixel_size_m == 0.25
+    assert lots["EXT N"].orthophoto_pixel_size_m == 0.25
+    assert lots["EXT N"].flight_gsd_m == 0.35
+    assert lots["EXT N"].flight_date == "2025-05-23"
+    assert lots["EXT S"].flight_date == "2025-05-24"
     assert lots["EXT N"].maximum_current_available is True
     assert lots["EXT N"].status_checked_on == "2026-12-24"
     assert lots["EXT N"].mosaic_created_on == "2026-02"
