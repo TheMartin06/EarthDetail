@@ -14,6 +14,12 @@ The optional `--threshold` parameter controls the minimum overlap ratio for poly
 earthdetail compare osm-buildings.geojson pnoa-candidates.geojson --threshold 0.65 --max-distance-m 15
 ```
 
+By default the command prints a machine-readable JSON report. Use `--format markdown` for a readable report that can also be saved as a Markdown file: 
+
+```powershell
+earthdetail compare source-a.geojson source-b.geojson --format markdown --report comparison.md
+```
+
 The JSON report contains:
 - **exact_matches**: identical geometry JSON and the same broad feature category;
 - **possible_matches**: same broad category and either sufficient bounding-box overlap or, for zero-area line/point envelopes, sufficiently small approximate envelope separation. Each candidate includes the estimated envelope distance in metres;
@@ -30,4 +36,4 @@ The JSON report contains:
 - An unmatched feature is not proof that the other source is incomplete; geometry, tagging, coverage and capture dates can differ.
 - The comparator does not calculate accuracy, completeness, confidence or suitability for OSM import.
 
-No source is modified. No external service is contacted. The report is analysis output, not an OSM changeset.
+No source is modified. No external service is contacted. The report is analysis output, not an OSM changeset. Markdown output is a presentation of the same comparison result; it does not change the matching rules.
