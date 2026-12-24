@@ -73,3 +73,52 @@ def test_rejects_unsupported_and_invalid_inputs(tmp_path):
     make_raster(valid)
     with pytest.raises(ValueError, match="between 128"):
         render_cog_preview(valid, max_dimension=64)
+
+
+
+def test_reprojects_projected_raster_bounds_to_wgs84(tmp_path):
+    from rasterio.warp import transform_bounds
+    source = tmp_path / "utm.tif"
+    width, height = 80, 60
+    projected_bounds = (390000, 4440000, 430000, 4480000)
+    profile = {
+        "driver": "GTiff",
+        "width": width,
+        "height": height,
+        "count": 3,
+        "dtype": "uint8",
+        "crs": "EPSG:25829",
+        "transform": from_bounds(*projected_bounds, width, height),
+    }
+    with rasterio.open(source, "w", **profile) as dataset:
+        for index in range(1, 4):
+            dataset.write(np.full((height, width), index * 40, dtype=np.uint8), index)
+    result = render_cog_preview(source)
+    expected = transform_bounds("EPSG:25829", "EPSG:4326", *projected_bounds, densify_pts=21)
+    assert result.bbox == pytest.approx(expected)
+    assert result.crs == "EPSG:25829"
+    assert -10 < result.bbox[0] < -4
+    assert 35 < result.bbox[1] < 44
+
+
+def test_preview_handles_nodata_without_changing_source(tmp_path):
+    source = tmp_path / "nodata.tif"
+    width, height = 32, 24
+    profile = {
+        "driver": "GTiff",
+        "width": width,
+        "height": height,
+        "count": 1,
+        "dtype": "uint16",
+        "crs": "EPSG:4326",
+        "nodata": 0,
+        "transform": from_bounds(-6.5, 40.0, -6.1, 40.4, width, height),
+    }
+    values = np.arange(width * height, dtype=np.uint16).reshape(height, width)
+    values[:5, :5] = 0
+    with rasterio.open(source, "w", **profile) as dataset:
+        dataset.write(values, 1)
+    original = source.read_bytes()
+    result = render_cog_preview(source)
+    assert result.image_bytes.startswith(b"\\x89PNG")
+    assert source.read_bytes() == original
