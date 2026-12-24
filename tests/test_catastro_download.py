@@ -57,6 +57,7 @@ def test_download_preserves_raw_gml_and_manifest(tmp_path, monkeypatch):
     assert "count=5000" in calls["url"]
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["sha256"] == digest
+    assert manifest["zone_id"] == "azabal"
     assert manifest["source_crs"] == "EPSG:25829"
 
 
