@@ -47,3 +47,13 @@ redistributing data.
 The acquisition stores raw GML only. It does not yet convert Catastro GML into
 a map-ready GeoJSON layer, merge it with Overture/OSM, or propose edits to OSM.
 Those are separate, reviewable processing steps.
+
+
+## Desktop workflow
+
+Open the **Source catalogue** tab, choose a Catastro theme, select a saved
+project zone and press **Download raw GML…**. The network request runs in a
+background worker so the interface remains responsive. The result area shows
+the local raw file, sidecar manifest, feature-member count and checksum.
+The desktop stores files under the local EarthDetail project data directory,
+inside `data/raw/catastro/<zone-id>/`.
