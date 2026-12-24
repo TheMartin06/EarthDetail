@@ -6,6 +6,7 @@ areas are accepted; the complete global dataset is never requested.
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 import warnings
@@ -22,6 +23,7 @@ STAC_MAX_BYTES = 2 * 1024 * 1024
 STAC_TIMEOUT_SECONDS = 20
 MAX_BBOX_WIDTH_DEGREES = 2.0
 MAX_BBOX_HEIGHT_DEGREES = 2.0
+MAX_BBOX_AREA_M2 = 100_000_000  # 100 km²; keep local extracts operationally bounded.
 SUPPORTED_TYPES = frozenset({
     "address", "building", "building_part", "connector", "division",
     "division_area", "division_boundary", "infrastructure", "land",
@@ -43,6 +45,14 @@ class OvertureAcquisition:
     feature_type: str
     sha256: str
     size_bytes: int
+
+
+def _bbox_area_m2(bounds: BoundingBox) -> float:
+    """Approximate WGS84 bbox area on a mean-radius sphere."""
+    earth_radius_m = 6_371_008.8
+    longitude_span = math.radians(bounds.east - bounds.west)
+    latitude_span = math.sin(math.radians(bounds.north)) - math.sin(math.radians(bounds.south))
+    return earth_radius_m ** 2 * longitude_span * latitude_span
 
 
 def discover_latest_release(*, timeout: int = STAC_TIMEOUT_SECONDS) -> OvertureRelease:
@@ -92,6 +102,12 @@ def download_overture(
         raise ValueError("AOI is too wide for a single Overture acquisition (max 2 degrees).")
     if bounds.north - bounds.south > MAX_BBOX_HEIGHT_DEGREES:
         raise ValueError("AOI is too tall for a single Overture acquisition (max 2 degrees).")
+    area_m2 = _bbox_area_m2(bounds)
+    if not math.isfinite(area_m2) or area_m2 <= 0 or area_m2 > MAX_BBOX_AREA_M2:
+        raise ValueError(
+            "AOI exceeds the 100 km² Overture acquisition limit; "
+            "select a smaller local area."
+        )
     if not isinstance(zone_id, str) or not zone_id.strip():
         raise ValueError("zone_id must be a non-empty string")
 
