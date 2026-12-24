@@ -33,10 +33,9 @@ This feature does not download imagery, alter source data, or write to OSM.
 
 ## Bounded WMS map display
 
-The Map viewer can request a single PNOA Máxima Actualidad WMS GetMap image
-using a named layer and an explicit WGS84 bounding box. The default layer name
-shown in the UI is `OI.OrthoimageCoverage`; confirm that the selected service
-advertises the layer before relying on it. The request uses WMS 1.3.0 with
+The Map viewer first inspects the PNOA Máxima Actualidad WMS GetCapabilities
+response and lets the user choose one of the advertised named layers before
+requesting a GetMap image for an explicit WGS84 bounding box. The request uses WMS 1.3.0 with
 `CRS:84` to keep the axis order explicit.
 
 The image is retrieved in a background worker, limited to 1600 × 1000 pixels
@@ -47,6 +46,6 @@ as a raw source dataset, does not infer a local acquisition date, and does not
 claim that the WMS image is suitable for redistribution or downstream training.
 Keep product-specific attribution and terms attached to any later derived work.
 
-This first UI uses a manually entered WGS84 extent. It does not yet select a
-project zone automatically, inspect the chosen layer before requesting it, or
-cache/reproject imagery for offline use.
+The UI uses saved project-zone bounds when available and falls back to a
+manually entered WGS84 extent. It does not yet cache/reproject imagery for
+offline use.
