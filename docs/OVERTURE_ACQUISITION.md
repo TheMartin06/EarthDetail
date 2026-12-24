@@ -19,7 +19,7 @@ EarthDetail reads `https://stac.overturemaps.org/catalog.json` and records the e
 ## Acquire a bounded area
 
 ```powershell
-earthdetail overture download building --zone azabal --bounds=-6.2,40.2,-6.1,40.3 --output data/raw/azabal-buildings.parquet
+earthdetail overture download building --registry "$env:LOCALAPPDATA/EarthDetail/project/zones.json" --zone azabal --output data/raw/azabal-buildings.parquet
 ```
 
 The example bounds are illustrative only; use the actual saved Azabal area bounds before acquiring data. Each call accepts a maximum 2° width and height, requires an explicit output path, and refuses to overwrite an existing file. A successful acquisition creates a GeoParquet extract and a sibling `.manifest.json` containing the release, area, product, attribution, licence caveat, acquisition date and SHA-256.
