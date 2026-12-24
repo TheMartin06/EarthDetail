@@ -50,6 +50,9 @@ def inspect_catastro_wfs(theme: str, *, timeout: int = 25) -> WFSCapabilities:
         raise RuntimeError(f"Could not reach Catastro WFS: {exc}") from exc
     if len(payload) > MAX_CAPABILITIES_BYTES:
         raise RuntimeError("Catastro WFS capabilities exceeded the 5 MiB safety limit.")
+    # Reject DTD/entity declarations before parsing untrusted remote XML.
+    if b"<!DOCTYPE" in payload.upper() or b"<!ENTITY" in payload.upper():
+        raise RuntimeError("Catastro WFS capabilities contain a prohibited DTD/entity declaration.")
     try:
         root = ET.fromstring(payload)
     except ET.ParseError as exc:
