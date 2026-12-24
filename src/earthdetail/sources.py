@@ -50,7 +50,7 @@ SOURCE_CATALOGUE: tuple[SourceDefinition, ...] = (
         (AccessMode.CATALOGUE,), "Spain", True,
         "Discover tiles first; large point-cloud downloads must be selective."),
     SourceDefinition("catastro", "Catastro INSPIRE",
-        "Dirección General del Catastro", ("cadastral_parcels", "buildings"),
+        "Dirección General del Catastro", ("cadastral_parcels", "buildings", "addresses"),
         (AccessMode.API, AccessMode.CATALOGUE), "Spain", True,
         "Read-only INSPIRE WFS metadata discovery, bounded raw GML acquisition and provenance-verified GeoJSON map conversion are implemented for parcels, buildings and addresses. Review product-specific terms and distinguish cadastral geometry from ground truth."),
     SourceDefinition("btn", "Base Topográfica Nacional",
