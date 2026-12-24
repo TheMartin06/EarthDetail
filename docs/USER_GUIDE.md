@@ -63,7 +63,7 @@ Open **GeoJSON QA**, choose a local GeoJSON file and select **Validate selected 
 
 ## 8. Source comparison
 
-Open **Source comparison**, choose two local GeoJSON FeatureCollections in WGS84, and select **Compare sources**. The report separates exact geometry matches, possible spatial candidates and features present in only one source. Possible candidates are screening results only; inspect the original data before deciding whether two features represent the same real-world object. Select **Save comparison report…** to export the readable Markdown report.
+Open **Source comparison**, choose two local GeoJSON FeatureCollections in WGS84, and select **Compare sources**. The report separates exact geometry matches, possible spatial candidates and features present in only one source. Possible candidates are screening results only; inspect the original data before deciding whether two features represent the same real-world object. Select **Save comparison report…** to export the readable Markdown report. Use **Preview both sources on map** to draw source A in orange and source B in blue. The overlay is a simplified visual inspection aid; it does not highlight individual match pairs or alter either dataset.
 
 The command line offers the same comparison in JSON (the default, suitable for scripts) or Markdown:
 
