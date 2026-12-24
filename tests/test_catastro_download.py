@@ -141,3 +141,24 @@ def test_download_rejects_utf16_xml_before_entity_parsing(tmp_path, monkeypatch)
             tmp_path / "utf16.gml", zone_id="azabal", epsg=25829,
         )
 
+def test_download_rejects_case_insensitive_spaced_dtd_declaration(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    payload = b'<?xml version="1.0"?><! dOcTyPe x [<! EnTiTy e "x">]><FeatureCollection/>'
+    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
+    with pytest.raises(RuntimeError, match="DTD/entity"):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+            tmp_path / "spaced-dtd.gml", zone_id="azabal", epsg=25829,
+        )
+
+
+def test_download_rejects_invalid_utf8_xml(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    payload = b'<?xml version="1.0" encoding="UTF-8"?><FeatureCollection>\\xff</FeatureCollection>'
+    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
+    with pytest.raises(RuntimeError, match="UTF-8 encoding"):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+            tmp_path / "invalid-utf8.gml", zone_id="azabal", epsg=25829,
+        )
+
