@@ -161,6 +161,7 @@ def download_overture(
         ),
         attribution="© Overture Maps Foundation and its data contributors",
         acquired_on=date.today(),
+        zone_id=zone_id,
         source_crs="EPSG:4326 (verify source schema before downstream transformation)",
         coverage=(
             "WGS84 bbox west,south,east,north: "
