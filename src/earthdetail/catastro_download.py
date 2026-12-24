@@ -147,6 +147,7 @@ def download_catastro_gml(
         licence=LICENSE,
         attribution="© Dirección General del Catastro, España",
         acquired_on=date.today(),
+        zone_id=zone_id,
         source_crs=f"EPSG:{epsg}",
         coverage=(
             "Original WGS84 bounds west,south,east,north: "
