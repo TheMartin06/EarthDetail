@@ -29,3 +29,16 @@ def test_provisional_product_is_not_mislabelled_as_definitive():
 def test_unknown_pnoa_product_is_rejected():
     with pytest.raises(KeyError, match="missing"):
         get_product("missing")
+
+
+
+def test_extremadura_regional_status_is_dated_and_caveated():
+    from earthdetail.pnoa_catalog import list_regional_status
+
+    lots = {item.lot_id: item for item in list_regional_status()}
+    assert {"EXT N", "EXT S"} <= set(lots)
+    assert lots["EXT N"].flight_year == 2025
+    assert lots["EXT N"].pixel_size_m == 0.25
+    assert lots["EXT N"].maximum_current_available is True
+    assert lots["EXT N"].status_checked_on == "2026-12-24"
+    assert "exact MTN25 sheet" in lots["EXT N"].notes
