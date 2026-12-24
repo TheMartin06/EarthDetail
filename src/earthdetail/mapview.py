@@ -443,7 +443,7 @@ class MapTab(QWidget):
             )
             self.layer_registry.upsert(record)
             self._loaded[layer_id] = (record, features)
-            color = self._colors[len(self._loaded) - 1 % len(self._colors)]
+            color = self._colors[(len(self._loaded) - 1) % len(self._colors)]
             self.map.set_layer(layer_id, features, color)
             self.map.set_visibility(layer_id, record.visible)
             self.refresh_layer_list()
