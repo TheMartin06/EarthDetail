@@ -86,6 +86,8 @@ def test_export_creates_derived_geojson_and_linked_manifest(tmp_path, monkeypatc
     assert source.read_bytes() == b"PAR1 raw source"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["sha256"] == digest
+    assert manifest["licence"] == "CDLA-Permissive-2.0"
+    assert manifest["attribution"] == "Overture Maps"
     assert any("Source SHA-256:" in step for step in manifest["processing"])
 
 
