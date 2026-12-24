@@ -155,3 +155,20 @@ def test_projected_bbox_includes_curved_edge_extrema(monkeypatch):
 
     # The midpoint of the northern edge is 250 m north of either corner.
     assert projected[3] == pytest.approx(4_020_350)
+
+
+
+@pytest.mark.parametrize("invalid_coordinate", [float("nan"), float("inf"), float("-inf")])
+def test_projected_bbox_rejects_non_finite_coordinates(monkeypatch, invalid_coordinate):
+    class Transformer:
+        @staticmethod
+        def from_crs(source, target, *, always_xy):
+            return SimpleNamespace(
+                transform=lambda longitude, latitude: (invalid_coordinate, latitude)
+            )
+
+    monkeypatch.setitem(sys.modules, "pyproj", SimpleNamespace(Transformer=Transformer))
+    with pytest.raises(ValueError, match="non-finite"):
+        download._projected_bbox(
+            BoundingBox(-6.201, 40.2, -6.2, 40.201), 25829
+        )
