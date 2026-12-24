@@ -63,7 +63,7 @@ Open **GeoJSON QA**, choose a local GeoJSON file and select **Validate selected 
 
 ## 8. Source comparison
 
-Open **Source comparison**, choose two local GeoJSON FeatureCollections in WGS84, and select **Compare sources**. The report separates exact geometry matches, possible spatial candidates and features present in only one source. Possible candidates are screening results only; inspect the original data before deciding whether two features represent the same real-world object. Select **Save comparison report…** to export the readable Markdown report. Use **Preview both sources on map** to draw source A in orange and source B in blue. The overlay is a simplified visual inspection aid; it does not highlight individual match pairs or alter either dataset.
+Open **Source comparison**, choose two local GeoJSON FeatureCollections in WGS84, and select **Compare sources**. The report separates exact geometry matches, possible spatial candidates and features present in only one source. Possible candidates are screening results only; inspect the original data before deciding whether two features represent the same real-world object. Select **Save comparison report…** to export the readable Markdown report. Use **Preview both sources on map** to draw source A in orange and source B in blue. The overlay is a simplified visual inspection aid. After a successful comparison, the feature inventory lists each feature from A and B separately. Select a row and choose **Add selected feature to review queue…** to create a proposed candidate in a chosen project zone. The source filename and side are retained in the source label. This does not accept the candidate, export it, or alter either input dataset.
 
 The command line offers the same comparison in JSON (the default, suitable for scripts) or Markdown:
 
@@ -76,7 +76,7 @@ The comparator uses geometry fingerprints and bounding-box screening, not full t
 
 ## 9. Candidate review queue
 
-The Candidate review tab provides the graphical queue workflow. Import a GeoJSON FeatureCollection, assign it to a saved project zone, enter a source label, then select candidates and accept or reject them. The queue is stored locally in the project folder. This is a review interface, not yet a graphical digitising or vertex-editing tool. The same operations are also available through the CLI:
+The Candidate review tab provides the graphical queue workflow. You can import a complete GeoJSON FeatureCollection, assign it to a saved project zone and enter a source label, or send one selected feature from the Source comparison inventory directly into the queue. Select candidates and accept or reject them only after inspection. The queue is stored locally in the project folder. This is a review interface, not yet a graphical digitising or vertex-editing tool. The same operations are also available through the CLI:
 
 ```powershell
 earthdetail review --queue .\earthdetail-project\review-queue.json import candidates.geojson --zone azabal-core --source pnoa-manual-digitising
