@@ -117,6 +117,7 @@ class PNOALotStatus:
     notes: str
     mosaic_created_on: str | None = None
     dataset_metadata_url: str | None = None
+    download_available_on: str | None = None
 
 
 # Snapshot of the official PNOA project-status table consulted on 2026-12-24.
@@ -129,6 +130,7 @@ REGIONAL_STATUS_SNAPSHOT: tuple[PNOALotStatus, ...] = (
         "Flight GSD was 0.35 m; the definitive orthophoto mosaic is 0.25 m. Confirm the exact MTN25 sheet and per-pixel source date.",
         "2026-02",
         "https://datos.gob.es/es/catalogo/e0dat0002-ortofotos-pnoa-anual-de-2025-maxima-actualidad",
+        "2026-03-27",
     ),
     PNOALotStatus(
         "EXT S", "Extremadura sur", 2025, 0.25, 0.35, "2025-05-24", True,
@@ -136,6 +138,7 @@ REGIONAL_STATUS_SNAPSHOT: tuple[PNOALotStatus, ...] = (
         "Flight GSD was 0.35 m; the definitive orthophoto mosaic is 0.25 m. Confirm the exact MTN25 sheet and per-pixel source date.",
         "2026-02",
         "https://datos.gob.es/es/catalogo/e0dat0002-ortofotos-pnoa-anual-de-2025-maxima-actualidad",
+        "2026-04-09",
     ),
 )
 
