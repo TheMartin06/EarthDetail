@@ -28,6 +28,7 @@ class DatasetManifest:
     coverage: str | None
     sha256: str
     processing: tuple[str, ...] = ()
+    zone_id: str | None = None
 
     def __post_init__(self) -> None:
         for field_name in ("dataset_id", "provider", "product", "licence"):
@@ -44,6 +45,8 @@ class DatasetManifest:
             raise ValueError("acquired_on must be a date")
         if self.acquired_on > date.today():
             raise ValueError("acquired_on cannot be in the future")
+        if self.zone_id is not None and (not isinstance(self.zone_id, str) or not self.zone_id.strip()):
+            raise ValueError("zone_id must be a non-empty string or null")
         if not isinstance(self.processing, tuple):
             raise ValueError("processing must be a tuple of strings")
         if any(not isinstance(step, str) or not step.strip() for step in self.processing):
@@ -64,7 +67,7 @@ class DatasetManifest:
         if missing:
             raise ValueError("Manifest missing required fields: " + ", ".join(missing))
         allowed = required | {
-            "source_url", "attribution", "source_crs", "coverage", "processing"
+            "source_url", "attribution", "source_crs", "coverage", "processing", "zone_id"
         }
         unknown = sorted(data.keys() - allowed)
         if unknown:
@@ -88,6 +91,7 @@ class DatasetManifest:
             coverage=data.get("coverage"),
             sha256=data["sha256"].lower() if isinstance(data["sha256"], str) else data["sha256"],
             processing=tuple(processing),
+            zone_id=data.get("zone_id"),
         )
 
 
