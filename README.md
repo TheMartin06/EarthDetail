@@ -6,7 +6,7 @@ Independent, evidence-backed geospatial QA and enrichment toolkit for preparing 
 
 The desktop comparison workflow produces readable reports, overlays source A and B on the map, lists individual features and lets a reviewer highlight and transfer a selected feature into the review queue. Candidate provenance includes the source file path, SHA-256 and verified sidecar manifest metadata when available. The map can keep multiple local GeoJSON and saved OSM JSON layers visible independently.
 
-**Important boundaries:** PNOA is currently a bounded WMS display image, not a raw orthophoto download. LiDAR, BTN and SIGPAC acquisition connectors are not yet implemented. Catastro currently supports read-only WFS metadata discovery (not feature download). The map is read-only and expects WGS84/EPSG:4326 vector coordinates. Possible spatial matches require human verification. EarthDetail does not automatically upload edits to OSM or modify BeamNG.Earth.
+**Important boundaries:** PNOA is currently a bounded WMS display image, not a raw orthophoto download. LiDAR, BTN and SIGPAC acquisition connectors are not yet implemented. Catastro now supports bounded raw GML acquisition for saved project zones; map-ready conversion remains pending. The map is read-only and expects WGS84/EPSG:4326 vector coordinates. Possible spatial matches require human verification. EarthDetail does not automatically upload edits to OSM or modify BeamNG.Earth.
 
 ## Download and updates
 
@@ -46,6 +46,21 @@ The connector resolves the area from the existing project zone registry, caps ea
 
 See [docs/OVERTURE_ACQUISITION.md](docs/OVERTURE_ACQUISITION.md). After acquisition, create a separate map-ready derivative with `pip install -e ".[overture-map]"` and `earthdetail overture export-geojson data/raw/azabal-buildings.parquet --output data/processed/azabal-buildings.geojson`. Raw GeoParquet is retained unchanged; the derived GeoJSON gets its own manifest. See [docs/OVERTURE_MAP_EXPORT.md](docs/OVERTURE_MAP_EXPORT.md).
 
+
+## Catastro INSPIRE acquisition (0.4.0 groundwork)
+
+Install the optional projection dependency with `pip install -e ".[catastro]"`.
+Acquire a bounded theme for an existing saved zone:
+
+```powershell
+earthdetail catastro download buildings --registry "$env:LOCALAPPDATA/EarthDetail/project/zones.json" --zone azabal --output data/raw/azabal-buildings.gml
+```
+
+The connector preserves raw GML, writes a SHA-256 manifest, infers the ETRS89
+UTM zone from the saved AOI, and enforces the published 4 km² / 5,000-feature
+service limits. Larger zones must currently be split manually. See
+[docs/CATASTRO_ACQUISITION.md](docs/CATASTRO_ACQUISITION.md).
+
 ## Principles
 
 - Keep EarthDetail independent from BeamNG.Earth and BeamNG.Earth-data.
@@ -75,6 +90,7 @@ See [docs/OVERTURE_ACQUISITION.md](docs/OVERTURE_ACQUISITION.md). After acquisit
 - [PNOA WMS inspection](docs/PNOA_WMS_INSPECTION.md)
 - [Data policy](docs/DATA_POLICY.md)
 - [Dataset manifests](docs/MANIFESTS.md)
+- [Catastro acquisition](docs/CATASTRO_ACQUISITION.md)
 - [Overture map export](docs/OVERTURE_MAP_EXPORT.md)
 - [Azabal pilot](docs/AZABAL_PILOT.md)
 - [Updates and installer](docs/UPDATES_AND_INSTALLER.md)
