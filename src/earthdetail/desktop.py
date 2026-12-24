@@ -682,14 +682,15 @@ def main() -> int:
             pnoa_note.setWordWrap(True)
             layout.addWidget(pnoa_note)
             pnoa_products = list_pnoa_products()
-            pnoa_table = QTableWidget(len(pnoa_products), 5)
+            pnoa_table = QTableWidget(len(pnoa_products), 6)
             pnoa_table.setHorizontalHeaderLabels(
-                ["Product", "Access status", "Download unit", "Formats", "Coverage / limitations"]
+                ["Product", "Access status", "Download unit", "Formats", "Preview service", "Coverage / limitations"]
             )
             for row, product in enumerate(pnoa_products):
                 values = (
                     product.name, product.capability.value, product.download_unit,
-                    ", ".join(product.formats), product.coverage + " " + product.notes,
+                    ", ".join(product.formats), product.preview_endpoint or "—",
+                    product.coverage + " " + product.notes,
                 )
                 for col, value in enumerate(values):
                     pnoa_table.setItem(row, col, QTableWidgetItem(value))
