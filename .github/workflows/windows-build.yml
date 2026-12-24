@@ -30,8 +30,8 @@ jobs:
       - name: Install package and desktop builder
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,desktop,catastro,mtn-grid]" pyinstaller
-          python -c "import pyproj, geopandas, pyogrio; print('Bundled geospatial dependencies:', pyproj.__version__, geopandas.__version__, pyogrio.__version__)"
+          pip install -e ".[dev,desktop,catastro,mtn-grid,overture-map]" pyinstaller
+          python -c "import pyproj, geopandas, pyogrio, pyarrow; print('Bundled geospatial dependencies:', pyproj.__version__, geopandas.__version__, pyogrio.__version__, pyarrow.__version__)"
       - name: Run automated tests
         run: pytest -q
       - name: Build single-file Windows executable
