@@ -30,7 +30,7 @@ The JSON report contains:
 - Both inputs must be valid WGS84 GeoJSON FeatureCollections. No CRS is inferred or transformed.
 - Exact geometry means canonical JSON equality, not topological equality. Reversed ring order or different vertex density may prevent an exact match.
 - Possible matches are based on bounding-box overlap, not polygon intersection. They are candidates only and must be inspected.
-- Points and lines use approximate bounding-box envelope separation in metres (cosine-adjusted longitude approximation), not true point-to-line or line-to-line distance. The default maximum is 12 m.
+- Points and lines use approximate bounding-box envelope separation in metres (cosine-adjusted longitude approximation), not true point-to-line or line-to-line distance. The default maximum is 12 m. The desktop Source comparison tab exposes both thresholds as numeric controls; its defaults match the CLI.
 - Feature categories are inferred conservatively from a small set of common tags. Different or missing tags can leave corresponding features unmatched.
 - Pairing is one-to-one and greedy, not a global optimal conflation algorithm.
 - An unmatched feature is not proof that the other source is incomplete; geometry, tagging, coverage and capture dates can differ.
