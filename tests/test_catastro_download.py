@@ -103,3 +103,28 @@ def test_download_rejects_dtd_payload(tmp_path, monkeypatch):
             "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
             tmp_path / "bad.gml", zone_id="azabal", epsg=25829,
         )
+
+
+
+def test_download_refuses_existing_manifest_before_network(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    target = tmp_path / "buildings.gml"
+    manifest = tmp_path / "buildings.manifest.json"
+    manifest.write_text("keep", encoding="utf-8")
+    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: pytest.fail("network called"))
+    with pytest.raises(FileExistsError, match="provenance manifest"):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+            target, zone_id="azabal", epsg=25829,
+        )
+    assert manifest.read_text(encoding="utf-8") == "keep"
+
+
+def test_download_rejects_mismatched_utm_zone_before_network(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: pytest.fail("network called"))
+    with pytest.raises(ValueError, match="does not match"):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+            tmp_path / "bad.gml", zone_id="azabal", epsg=25830,
+        )
