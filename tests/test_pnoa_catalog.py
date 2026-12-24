@@ -21,6 +21,8 @@ def test_pnoa_products_distinguish_preview_and_download_search():
     assert "IGN" in current.attribution
     assert annual.capability is PNOACapability.DOWNLOAD_SEARCH
     assert "MTN25" in current.download_unit
+    assert {"COG", "SHP/ZIP", "XML"} <= set(current.formats)
+    assert "per-pixel source date" in current.notes
 
 
 def test_provisional_product_is_not_mislabelled_as_definitive():
