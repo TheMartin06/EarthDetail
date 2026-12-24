@@ -2,7 +2,7 @@
 
 Independent, evidence-backed geospatial QA and enrichment toolkit for preparing reviewed data for BeamNG.Earth and other mapping workflows.
 
-**Current development version:** 0.3.0. EarthDetail now provides a multi-source local map workspace with bounded PNOA WMS imagery, persistent independent vector layers, read-only OSM discovery and snapshots, GeoJSON validation, cross-source comparison, feature-level inspection and a provenance-aware human-review queue.
+**Current development version:** 0.3.0 (0.4.0 development has started). EarthDetail now provides a multi-source local map workspace with bounded PNOA WMS imagery, persistent independent vector layers, read-only OSM discovery and snapshots, GeoJSON validation, cross-source comparison, feature-level inspection and a provenance-aware human-review queue.
 
 The desktop comparison workflow produces readable reports, overlays source A and B on the map, lists individual features and lets a reviewer highlight and transfer a selected feature into the review queue. Candidate provenance includes the source file path, SHA-256 and verified sidecar manifest metadata when available. The map can keep multiple local GeoJSON and saved OSM JSON layers visible independently.
 
@@ -33,6 +33,18 @@ earthdetail-desktop
 ```
 
 See [docs/USER_GUIDE.md](docs/USER_GUIDE.md) for the desktop workflows. The example dataset is synthetic and does not represent real buildings.
+
+## Overture Maps acquisition (0.4.0 groundwork)
+
+Install the optional connector with `pip install -e ".[overture,dev,desktop]"`. Discover the current official release with `earthdetail overture latest`, then acquire one feature type for a bounded WGS84 area:
+
+```powershell
+earthdetail overture download building --zone azabal --bounds -6.2,40.2,-6.1,40.3 --output data/raw/azabal-buildings.parquet
+```
+
+The example bounds are illustrative and must be replaced with the exact saved area bounds. The connector uses the official Overture Python client, caps each bbox at 2 degrees per side, preserves the acquired extract as GeoParquet, refuses to overwrite an existing file, and writes a SHA-256 provenance manifest. Review Overture's product-specific licensing and attribution caveats before redistribution.
+
+See [docs/OVERTURE_ACQUISITION.md](docs/OVERTURE_ACQUISITION.md).
 
 ## Principles
 
