@@ -709,7 +709,7 @@ def main() -> int:
                 capability = {
                     "osm": "Read-only Overpass discovery",
                     "pnoa-orthophoto": "Official WMS capabilities inspection",
-                    "catastro": "INSPIRE WFS metadata + bounded raw GML acquisition",
+                    "catastro": "INSPIRE WFS + raw GML + verified GeoJSON map export",
                     "overture": "Latest STAC release + bounded acquisition (CLI)",
                 }.get(source.source_id, "Catalogue only — connector pending")
                 values = (source.name, source.provider, source.global_or_regional,
