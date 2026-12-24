@@ -23,8 +23,6 @@ THEME_TYPENAMES = {
 LICENSE = "CC BY 4.0 DG Catastro; retain attribution and review the current service licence."
 
 
-@dataclass_placeholder = None
-
 
 def _projected_bbox(bounds: BoundingBox, epsg: int) -> tuple[float, float, float, float]:
     try:
