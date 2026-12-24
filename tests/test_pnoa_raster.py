@@ -80,7 +80,7 @@ def test_reprojects_projected_raster_bounds_to_wgs84(tmp_path):
     from rasterio.warp import transform_bounds
     source = tmp_path / "utm.tif"
     width, height = 80, 60
-    projected_bounds = (390000, 4440000, 430000, 4480000)
+    projected_bounds = (700000, 4440000, 740000, 4480000)
     profile = {
         "driver": "GTiff",
         "width": width,
@@ -97,7 +97,7 @@ def test_reprojects_projected_raster_bounds_to_wgs84(tmp_path):
     expected = transform_bounds("EPSG:25829", "EPSG:4326", *projected_bounds, densify_pts=21)
     assert result.bbox == pytest.approx(expected)
     assert result.crs == "EPSG:25829"
-    assert -10 < result.bbox[0] < -4
+    assert -8 < result.bbox[0] < -5
     assert 35 < result.bbox[1] < 44
 
 
@@ -120,5 +120,5 @@ def test_preview_handles_nodata_without_changing_source(tmp_path):
         dataset.write(values, 1)
     original = source.read_bytes()
     result = render_cog_preview(source)
-    assert result.image_bytes.startswith(b"\\x89PNG")
+    assert result.image_bytes.startswith(b"\x89PNG")
     assert source.read_bytes() == original
