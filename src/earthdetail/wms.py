@@ -160,7 +160,7 @@ def fetch_wms_map(
         raise RuntimeError(f"Could not retrieve WMS map image: {exc}") from exc
     if len(payload) > max_bytes:
         raise RuntimeError(f"WMS map image exceeded the {max_bytes}-byte limit.")
-    if content_type != "image/png" or not payload.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if content_type != "image/png" or not payload.startswith(b"\x89PNG\r\n\x1a\n"):
         # Service exception XML/HTML must never be treated as an image.
         raise RuntimeError("WMS did not return a valid PNG image.")
     return WMSMapImage(bytes(payload), content_type, tuple(float(v) for v in bbox),
