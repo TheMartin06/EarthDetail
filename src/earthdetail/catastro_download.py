@@ -4,6 +4,7 @@ from __future__ import annotations
 import urllib.error
 import urllib.parse
 import urllib.request
+import math
 import os
 import re
 import shutil
@@ -36,14 +37,36 @@ def _projected_bbox(bounds: BoundingBox, epsg: int) -> tuple[float, float, float
             "Catastro acquisition requires pyproj. Install EarthDetail with: pip install -e '.[catastro]'"
         ) from exc
     transformer = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
-    corners = [
-        transformer.transform(bounds.west, bounds.south),
-        transformer.transform(bounds.west, bounds.north),
-        transformer.transform(bounds.east, bounds.south),
-        transformer.transform(bounds.east, bounds.north),
+    # Projected parallels and meridians are generally curved. Transforming
+    # only the four corners can clip projected edges and omit boundary features.
+    # Densify all four WGS84 edges before calculating the enclosing rectangle.
+    segments = 16
+    edge_points = []
+    for index in range(segments + 1):
+        fraction = index / segments
+        longitude = bounds.west + (bounds.east - bounds.west) * fraction
+        latitude = bounds.south + (bounds.north - bounds.south) * fraction
+        edge_points.extend((
+            (longitude, bounds.south),
+            (longitude, bounds.north),
+            (bounds.west, latitude),
+            (bounds.east, latitude),
+        ))
+    projected = [
+        transformer.transform(longitude, latitude)
+        for longitude, latitude in edge_points
     ]
-    xs = [point[0] for point in corners]
-    ys = [point[1] for point in corners]
+    if any(
+        not math.isfinite(coordinate)
+        for point in projected
+        for coordinate in point
+    ):
+        raise ValueError(
+            f"Could not project the complete AOI into EPSG:{epsg}; "
+            "the projected coordinates contain non-finite values."
+        )
+    xs = [point[0] for point in projected]
+    ys = [point[1] for point in projected]
     return min(xs), min(ys), max(xs), max(ys)
 
 
