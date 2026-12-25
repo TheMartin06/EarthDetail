@@ -200,12 +200,14 @@ def test_download_overture_does_not_overwrite_concurrent_destination(tmp_path, m
         Path(path).write_bytes(b"PAR1 temporary data")
         return Writer()
 
-    def create_concurrent_destination(source, target):
-        Path(target).write_bytes(b"concurrent user's data")
-        return real_link(source, target)
+    real_path_open = Path.open
 
-    real_link = overture.os.link
-    monkeypatch.setattr(overture.os, "link", create_concurrent_destination)
+    def create_concurrent_destination(path, mode="r", *args, **kwargs):
+        if path == destination and mode == "xb":
+            destination.write_bytes(b"concurrent user's data")
+        return real_path_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", create_concurrent_destination)
     monkeypatch.setitem(__import__("sys").modules, "overturemaps", type("M", (), {
         "record_batch_reader": staticmethod(record_batch_reader)
     })())
