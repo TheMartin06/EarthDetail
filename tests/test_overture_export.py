@@ -171,4 +171,4 @@ def test_export_does_not_overwrite_concurrent_destination(tmp_path, monkeypatch)
 
     assert destination.read_bytes() == b"created by another process"
     assert not (tmp_path / "raced.manifest.json").exists()
-    assert not (tmp_path / ".raced.tmp.geojson").exists()
+    assert not list(tmp_path.glob(".raced.*.export"))
