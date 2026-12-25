@@ -4,8 +4,10 @@ from __future__ import annotations
 import urllib.error
 import urllib.parse
 import urllib.request
+import os
 import re
 import shutil
+import tempfile
 import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
@@ -136,12 +138,17 @@ def download_catastro_gml(
         raise RuntimeError("Catastro WFS returned no feature members for this area.")
 
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(f".{target.name}.download")
-    if temporary.exists():
-        raise FileExistsError(f"Temporary acquisition path already exists: {temporary}")
+    # Use a unique, exclusively-created temporary file in the destination
+    # directory. A predictable name plus exists()/write_bytes() would leave a
+    # symlink/TOCTOU window and could collide with another acquisition.
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".download", dir=target.parent
+    )
+    temporary = Path(temporary_name)
     created_target = False
     try:
-        temporary.write_bytes(payload)
+        with os.fdopen(fd, "wb") as temporary_file:
+            temporary_file.write(payload)
         # Exclusive creation closes the check-then-replace race: if another
         # process creates the destination after the initial exists() check,
         # never replace or truncate that concurrent file.
