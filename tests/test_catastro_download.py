@@ -162,3 +162,31 @@ def test_download_rejects_invalid_utf8_xml(tmp_path, monkeypatch):
             tmp_path / "invalid-utf8.gml", zone_id="azabal", epsg=25829,
         )
 
+
+
+
+def test_download_does_not_overwrite_concurrent_destination(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    payload = b"""<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0">
+      <wfs:member><bu:Building xmlns:bu="urn:test"/></wfs:member>
+    </wfs:FeatureCollection>"""
+    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
+    target = tmp_path / "raced.gml"
+    original_open = Path.open
+
+    def race_on_exclusive_create(path, mode="r", *args, **kwargs):
+        if path == target and mode == "xb":
+            with original_open(target, "wb") as concurrent:
+                concurrent.write(b"created by another process")
+        return original_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", race_on_exclusive_create)
+    with pytest.raises(FileExistsError):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+            target, zone_id="azabal", epsg=25829,
+        )
+
+    assert target.read_bytes() == b"created by another process"
+    assert not (tmp_path / "raced.manifest.json").exists()
+    assert not (tmp_path / ".raced.gml.download").exists()
