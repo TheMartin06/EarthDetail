@@ -137,6 +137,7 @@ def download_overture(
     temporary.unlink()
 
     bbox = (bounds.west, bounds.south, bounds.east, bounds.north)
+    created_target = False
     try:
         # Do not let the official client silently fall back to scanning every
         # file of a global feature type if its spatial STAC index is unavailable.
@@ -159,14 +160,13 @@ def download_overture(
         # Exclusive creation closes the race between the initial existence
         # check and promotion. Unlike os.replace(), "xb" never overwrites a
         # destination created concurrently by another process.
-        created_target = False
         with temporary.open("rb") as source_file:
             with target.open("xb") as target_file:
                 created_target = True
                 shutil.copyfileobj(source_file, target_file)
         temporary.unlink()
     except Exception:
-        if "created_target" in locals() and created_target:
+        if created_target:
             target.unlink(missing_ok=True)
         temporary.unlink(missing_ok=True)
         raise
