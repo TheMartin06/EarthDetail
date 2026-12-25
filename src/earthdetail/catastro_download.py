@@ -5,6 +5,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import re
+import shutil
 import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
@@ -138,12 +139,22 @@ def download_catastro_gml(
     temporary = target.with_name(f".{target.name}.download")
     if temporary.exists():
         raise FileExistsError(f"Temporary acquisition path already exists: {temporary}")
+    created_target = False
     try:
         temporary.write_bytes(payload)
-        temporary.replace(target)
+        # Exclusive creation closes the check-then-replace race: if another
+        # process creates the destination after the initial exists() check,
+        # never replace or truncate that concurrent file.
+        with target.open("xb") as output:
+            created_target = True
+            with temporary.open("rb") as source_file:
+                shutil.copyfileobj(source_file, output)
     except Exception:
+        if created_target:
+            target.unlink(missing_ok=True)
         temporary.unlink(missing_ok=True)
         raise
+    temporary.unlink(missing_ok=True)
 
     digest = sha256_file(target)
     manifest = DatasetManifest(
