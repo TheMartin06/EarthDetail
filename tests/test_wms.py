@@ -49,7 +49,7 @@ def test_fetch_wms_map_builds_bounded_crs84_request(monkeypatch):
 
     from earthdetail.wms import fetch_wms_map
 
-    png = b"\\x89PNG\\r\\n\\x1a\\n" + b"test-image"
+    png = b"\x89PNG\r\n\x1a\n" + b"test-image"
     captured = {}
 
     class Response:
