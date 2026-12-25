@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import tempfile
 import warnings
 from dataclasses import dataclass
@@ -155,12 +156,18 @@ def download_overture(
             raise RuntimeError("Overture client did not produce the expected GeoParquet file.")
         if temporary.stat().st_size == 0:
             raise RuntimeError("Overture returned an empty GeoParquet file.")
-        # Link creation is atomic and fails if another process created the
-        # destination after our initial existence check. os.replace() would
-        # silently overwrite that concurrent file on POSIX systems.
-        os.link(temporary, target)
+        # Exclusive creation closes the race between the initial existence
+        # check and promotion. Unlike os.replace(), "xb" never overwrites a
+        # destination created concurrently by another process.
+        created_target = False
+        with temporary.open("rb") as source_file:
+            with target.open("xb") as target_file:
+                created_target = True
+                shutil.copyfileobj(source_file, target_file)
         temporary.unlink()
     except Exception:
+        if "created_target" in locals() and created_target:
+            target.unlink(missing_ok=True)
         temporary.unlink(missing_ok=True)
         raise
 
