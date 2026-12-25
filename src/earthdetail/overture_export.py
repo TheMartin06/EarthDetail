@@ -94,7 +94,7 @@ def export_overture_geojson(
         frame.to_file(temporary, driver="GeoJSON", index=False)
         # GeoPandas raises on write failures. Avoid parsing the entire output
         # back into memory just to validate it; check that a non-empty file was
-        # actually produced before atomically promoting the temporary output.
+        # actually produced before copying it into an exclusively created destination.
         if not temporary.is_file() or temporary.stat().st_size == 0:
             raise RuntimeError("GeoParquet export did not produce a non-empty GeoJSON file.")
         # Exclusive creation prevents a concurrent destination from being
@@ -104,12 +104,10 @@ def export_overture_geojson(
             with temporary.open("rb") as source_file:
                 shutil.copyfileobj(source_file, output)
     except Exception:
-        if target.exists() and not manifest_path.exists():
-            # Only remove a target created by this invocation. FileExistsError
-            # from "xb" means a concurrent file belongs to another process.
-            # The flag below is set only after exclusive creation succeeds.
-            if created_target:
-                target.unlink(missing_ok=True)
+        # Remove only a destination this invocation created; an xb failure
+        # leaves any concurrently-created destination untouched.
+        if created_target:
+            target.unlink(missing_ok=True)
         temporary.unlink(missing_ok=True)
         raise
     temporary.unlink(missing_ok=True)
