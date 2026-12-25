@@ -189,4 +189,4 @@ def test_download_does_not_overwrite_concurrent_destination(tmp_path, monkeypatc
 
     assert target.read_bytes() == b"created by another process"
     assert not (tmp_path / "raced.manifest.json").exists()
-    assert not (tmp_path / ".raced.gml.download").exists()
+    assert not list(tmp_path.glob(".raced.gml.*.download"))
