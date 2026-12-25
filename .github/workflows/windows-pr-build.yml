@@ -37,8 +37,14 @@ jobs:
       - name: Smoke-test bundled GIS conversions
         shell: pwsh
         run: |
+          $report = Join-Path $env:RUNNER_TEMP "earthdetail-gis-selftest.txt"
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $env:EARTHDETAIL_GIS_SELFTEST_REPORT = $report
           & (Resolve-Path "EarthDetail-Windows-x64.exe") --self-test-gis
-          if ($LASTEXITCODE -ne 0) { throw "Packaged GIS self-test failed with exit code $LASTEXITCODE." }
+          if (-not (Test-Path $report)) { throw "Packaged GIS self-test did not produce its report." }
+          $result = Get-Content $report -Raw
+          Write-Host $result
+          if (-not $result.StartsWith("PASS:")) { throw "Packaged GIS self-test failed: $result" }
       - name: Smoke-test packaged desktop startup
         shell: pwsh
         run: |
