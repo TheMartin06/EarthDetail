@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import shutil
+import tempfile
 
 from earthdetail.manifest import (
     DatasetManifest, read_manifest, sha256_file, verify_source, write_manifest,
@@ -86,9 +87,13 @@ def export_overture_geojson(
         raise RuntimeError(f"Could not transform source geometry to EPSG:4326: {exc}") from exc
 
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(f".{target.stem}.tmp.geojson")
-    if temporary.exists():
-        raise FileExistsError(f"Temporary export path already exists: {temporary}")
+    # A private temporary directory gives GeoPandas a fresh, absent output
+    # path with the required .geojson suffix, avoiding a predictable filename
+    # and symlink/TOCTOU window without relying on driver overwrite semantics.
+    temporary_dir = Path(tempfile.mkdtemp(
+        prefix=f".{target.stem}.", suffix=".export", dir=target.parent
+    ))
+    temporary = temporary_dir / target.name
     created_target = False
     try:
         frame.to_file(temporary, driver="GeoJSON", index=False)
@@ -108,9 +113,9 @@ def export_overture_geojson(
         # leaves any concurrently-created destination untouched.
         if created_target:
             target.unlink(missing_ok=True)
-        temporary.unlink(missing_ok=True)
+        shutil.rmtree(temporary_dir, ignore_errors=True)
         raise
-    temporary.unlink(missing_ok=True)
+    shutil.rmtree(temporary_dir, ignore_errors=True)
 
     source_digest = sha256_file(source_path)
     target_digest = sha256_file(target)
