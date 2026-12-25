@@ -44,6 +44,10 @@ def _project_data_dir() -> Path:
 
 
 def main() -> int:
+    if "--self-test-gis" in sys.argv:
+        from earthdetail.packaged_selftest import run_gis_self_test
+        run_gis_self_test()
+        return 0
     if maybe_handoff():
         return 0
     try:
