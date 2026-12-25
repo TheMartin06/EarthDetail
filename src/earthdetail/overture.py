@@ -155,7 +155,11 @@ def download_overture(
             raise RuntimeError("Overture client did not produce the expected GeoParquet file.")
         if temporary.stat().st_size == 0:
             raise RuntimeError("Overture returned an empty GeoParquet file.")
-        os.replace(temporary, target)
+        # Link creation is atomic and fails if another process created the
+        # destination after our initial existence check. os.replace() would
+        # silently overwrite that concurrent file on POSIX systems.
+        os.link(temporary, target)
+        temporary.unlink()
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
