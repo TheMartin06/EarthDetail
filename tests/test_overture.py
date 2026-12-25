@@ -179,3 +179,53 @@ def test_download_overture_rejects_invalid_release_identifier(tmp_path, release_
             zone_id="azabal",
             release=overture.OvertureRelease(release_id),
         )
+
+
+def test_download_overture_does_not_overwrite_concurrent_destination(tmp_path, monkeypatch):
+    destination = tmp_path / "buildings.parquet"
+
+    class Reader:
+        schema = "mock-schema"
+
+    class Writer:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+
+    def record_batch_reader(*args, **kwargs):
+        return Reader()
+
+    def get_writer(fmt, path, *, schema):
+        Path(path).write_bytes(b"PAR1 temporary data")
+        return Writer()
+
+    def create_concurrent_destination(source, target):
+        Path(target).write_bytes(b"concurrent user's data")
+        return real_link(source, target)
+
+    real_link = overture.os.link
+    monkeypatch.setattr(overture.os, "link", create_concurrent_destination)
+    monkeypatch.setitem(__import__("sys").modules, "overturemaps", type("M", (), {
+        "record_batch_reader": staticmethod(record_batch_reader)
+    })())
+    monkeypatch.setitem(__import__("sys").modules, "overturemaps.core", type("C", (), {
+        "StacIndexWarning": type("StacIndexWarning", (Warning,), {}),
+    })())
+    monkeypatch.setitem(__import__("sys").modules, "overturemaps.writers", type("W", (), {
+        "copy": staticmethod(lambda reader, writer: None),
+        "get_writer": staticmethod(get_writer),
+    })())
+
+    with pytest.raises(FileExistsError):
+        overture.download_overture(
+            "building",
+            BoundingBox(-6.2, 40.2, -6.1, 40.3),
+            destination,
+            zone_id="azabal",
+            release=overture.OvertureRelease("2026-12-16.0"),
+        )
+
+    assert destination.read_bytes() == b"concurrent user's data"
+    assert not (tmp_path / "buildings.manifest.json").exists()
+    assert not list(tmp_path.glob(".*.parquet"))
