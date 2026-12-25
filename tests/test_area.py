@@ -50,3 +50,9 @@ def test_rejects_non_finite_bounding_box_coordinates(coordinate, value):
     values[coordinate] = value
     with pytest.raises(ValueError, match="finite"):
         BoundingBox(**values)
+
+
+@pytest.mark.parametrize("bounds", [None, {}, "0,0,1,1"])
+def test_area_rejects_non_bounding_box_bounds(bounds):
+    with pytest.raises(ValueError, match="bounds must be a BoundingBox"):
+        AreaOfInterest("invalid", "Invalid", bounds)
