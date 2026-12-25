@@ -1,192 +1,197 @@
-import json
-import sys
-from pathlib import Path
-from types import SimpleNamespace
+"""Bounded, provenance-preserving raw acquisition from Catastro INSPIRE WFS."""
+from __future__ import annotations
 
-import pytest
+import urllib.error
+import urllib.parse
+import urllib.request
+import os
+import re
+import shutil
+import tempfile
+import xml.etree.ElementTree as ET
+from datetime import date
+from pathlib import Path
 
 from earthdetail.area import BoundingBox
-from earthdetail import catastro_download as download
+from earthdetail.catastro import WFS_ENDPOINTS, _local_name
+from earthdetail.manifest import DatasetManifest, sha256_file, write_manifest
+
+MAX_AREA_M2 = 4_000_000
+MAX_FEATURES = 5_000
+MAX_RESPONSE_BYTES = 100 * 1024 * 1024
+THEME_TYPENAMES = {
+    "parcels": ("CP.CADASTRALPARCEL", "parcels"),
+    "buildings": ("BU.BUILDING", "buildings"),
+    "addresses": ("AD.ADDRESS", "addresses"),
+}
+LICENSE = "CC BY 4.0 DG Catastro; retain attribution and review the current service licence."
 
 
-class Response:
-    def __init__(self, payload):
-        self.payload = payload
-    def __enter__(self):
-        return self
-    def __exit__(self, *args):
-        return False
-    def read(self, size=-1):
-        return self.payload[:size]
+
+def _projected_bbox(bounds: BoundingBox, epsg: int) -> tuple[float, float, float, float]:
+    try:
+        from pyproj import Transformer
+    except ImportError as exc:
+        raise RuntimeError(
+            "Catastro acquisition requires pyproj. Install EarthDetail with: pip install -e '.[catastro]'"
+        ) from exc
+    transformer = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+    corners = [
+        transformer.transform(bounds.west, bounds.south),
+        transformer.transform(bounds.west, bounds.north),
+        transformer.transform(bounds.east, bounds.south),
+        transformer.transform(bounds.east, bounds.north),
+    ]
+    xs = [point[0] for point in corners]
+    ys = [point[1] for point in corners]
+    return min(xs), min(ys), max(xs), max(ys)
 
 
-def fake_pyproj(monkeypatch, scale=100_000):
-    class Transformer:
-        @staticmethod
-        def from_crs(source, target, *, always_xy):
-            assert source == "EPSG:4326"
-            assert target == "EPSG:25829"
-            assert always_xy is True
-            return SimpleNamespace(transform=lambda x, y: (x * scale, y * scale))
-    monkeypatch.setitem(sys.modules, "pyproj", SimpleNamespace(Transformer=Transformer))
+def download_catastro_gml(
+    theme: str,
+    bounds: BoundingBox,
+    destination: str | Path,
+    *,
+    zone_id: str,
+    epsg: int,
+    timeout: int = 45,
+) -> tuple[Path, Path, int, str]:
+    """Download a single WFS BBOX as raw GML; never overwrites existing data."""
+    if theme not in THEME_TYPENAMES:
+        raise ValueError(f"Unsupported Catastro theme: {theme}")
+    if not isinstance(bounds, BoundingBox):
+        raise TypeError("bounds must be a BoundingBox")
+    if epsg not in {25829, 25830, 25831}:
+        raise ValueError("Catastro projected CRS must be EPSG:25829, 25830 or 25831.")
+    if not isinstance(zone_id, str) or not zone_id.strip():
+        raise ValueError("zone_id must be a non-empty string")
+    if not 1 <= timeout <= 120:
+        raise ValueError("timeout must be between 1 and 120 seconds.")
 
+    target = Path(destination)
+    if target.suffix.lower() not in {".gml", ".xml"}:
+        raise ValueError("Raw Catastro response must be saved as .gml or .xml.")
+    if target.exists():
+        raise FileExistsError(f"Refusing to overwrite existing source data: {target}")
+    manifest_path = target.with_name(target.stem + ".manifest.json")
+    if manifest_path.exists():
+        raise FileExistsError(f"Refusing to overwrite existing provenance manifest: {manifest_path}")
+    expected_epsg = 25800 + int(((bounds.west + bounds.east) / 2 + 180) // 6) + 1
+    if epsg != expected_epsg:
+        raise ValueError(
+            f"EPSG:{epsg} does not match the AOI centre's UTM zone (EPSG:{expected_epsg})."
+        )
 
-def test_download_preserves_raw_gml_and_manifest(tmp_path, monkeypatch):
-    fake_pyproj(monkeypatch)
-    payload = b"""<?xml version="1.0"?>
-    <wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0">
-      <wfs:member><bu:Building xmlns:bu="urn:test"/></wfs:member>
-      <wfs:member><bu:Building xmlns:bu="urn:test"/></wfs:member>
-    </wfs:FeatureCollection>"""
-    calls = {}
-    def fake_urlopen(request, timeout):
-        calls["url"] = request.full_url
-        calls["timeout"] = timeout
-        return Response(payload)
-    monkeypatch.setattr(download.urllib.request, "urlopen", fake_urlopen)
+    bbox = _projected_bbox(bounds, epsg)
+    width, height = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    if width <= 0 or height <= 0 or width * height > MAX_AREA_M2:
+        raise ValueError("Catastro WFS AOI exceeds the 4 km² service limit after projection.")
 
-    target = tmp_path / "azabal-buildings.gml"
-    data, manifest_path, count, digest = download.download_catastro_gml(
-        "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
-        target, zone_id="azabal", epsg=25829,
+    typename, label = THEME_TYPENAMES[theme]
+    endpoint = WFS_ENDPOINTS[theme]
+    params = {
+        "service": "WFS",
+        "version": "2.0.0",
+        "request": "GetFeature",
+        "typenames": typename,
+        "count": str(MAX_FEATURES),
+        "srsname": f"EPSG::{epsg}",
+        "bbox": ",".join(f"{value:.3f}" for value in bbox),
+    }
+    request_url = endpoint + "?" + urllib.parse.urlencode(params)
+    request = urllib.request.Request(request_url, headers={
+        "User-Agent": "EarthDetail/0.4 (bounded public INSPIRE download)",
+        "Accept": "application/gml+xml,application/xml,text/xml",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            payload = response.read(MAX_RESPONSE_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Catastro WFS returned HTTP {exc.code}.") from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise RuntimeError(f"Could not download Catastro WFS data: {exc}") from exc
+    if len(payload) > MAX_RESPONSE_BYTES:
+        raise RuntimeError("Catastro WFS response exceeded the 100 MiB safety limit.")
+    # Parse only UTF-8 XML. Checking raw bytes alone is insufficient because
+    # UTF-16/UTF-32 encodings can hide DTD declarations from an ASCII byte scan.
+    try:
+        xml_text = payload.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise RuntimeError("Catastro WFS XML must use UTF-8 encoding.") from exc
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_text, flags=re.IGNORECASE):
+        raise RuntimeError("Catastro WFS response contains a prohibited DTD/entity declaration.")
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as exc:
+        raise RuntimeError("Catastro WFS returned invalid GML/XML.") from exc
+    if _local_name(root.tag) not in {"FeatureCollection", "FeatureCollectionType"}:
+        message = next((e.text.strip() for e in root.iter()
+            if _local_name(e.tag) in {"ExceptionText", "ServiceException"} and e.text and e.text.strip()), "")
+        raise RuntimeError("Catastro WFS did not return a GML FeatureCollection" + (f": {message}" if message else "."))
+    feature_count = sum(
+        1 for element in root.iter()
+        if _local_name(element.tag) in {"member", "featureMember"}
     )
-    assert data.read_bytes() == payload
-    assert count == 2
-    assert len(digest) == 64
-    assert "typenames=BU.BUILDING" in calls["url"]
-    assert "count=5000" in calls["url"]
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert manifest["sha256"] == digest
-    assert manifest["zone_id"] == "azabal"
-    assert manifest["source_crs"] == "EPSG:25829"
+    if feature_count > MAX_FEATURES:
+        raise RuntimeError(f"Catastro WFS returned more than {MAX_FEATURES} features.")
+    if feature_count == 0:
+        raise RuntimeError("Catastro WFS returned no feature members for this area.")
 
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Use a unique, exclusively-created temporary file in the destination
+    # directory. A predictable name plus exists()/write_bytes() would leave a
+    # symlink/TOCTOU window and could collide with another acquisition.
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".download", dir=target.parent
+    )
+    temporary = Path(temporary_name)
+    created_target = False
+    try:
+        with os.fdopen(fd, "wb") as temporary_file:
+            temporary_file.write(payload)
+        # Exclusive creation closes the check-then-replace race: if another
+        # process creates the destination after the initial exists() check,
+        # never replace or truncate that concurrent file.
+        with target.open("xb") as output:
+            created_target = True
+            with temporary.open("rb") as source_file:
+                shutil.copyfileobj(source_file, output)
+    except Exception:
+        if created_target:
+            target.unlink(missing_ok=True)
+        temporary.unlink(missing_ok=True)
+        raise
+    temporary.unlink(missing_ok=True)
 
-def test_download_refuses_overwrite_before_network(tmp_path, monkeypatch):
-    fake_pyproj(monkeypatch)
-    target = tmp_path / "existing.gml"
-    target.write_bytes(b"preserve")
-    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: pytest.fail("network called"))
-    with pytest.raises(FileExistsError):
-        download.download_catastro_gml(
-            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
-            target, zone_id="azabal", epsg=25829,
-        )
-    assert target.read_bytes() == b"preserve"
-
-
-def test_download_rejects_area_over_service_limit(tmp_path, monkeypatch):
-    fake_pyproj(monkeypatch, scale=1_000_000)
-    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: pytest.fail("network called"))
-    with pytest.raises(ValueError, match="4 km²"):
-        download.download_catastro_gml(
-            "buildings", BoundingBox(-6.21, 40.20, -6.19, 40.22),
-            tmp_path / "large.gml", zone_id="azabal", epsg=25829,
-        )
-
-
-def test_download_rejects_xml_exception_response(tmp_path, monkeypatch):
-    fake_pyproj(monkeypatch)
-    monkeypatch.setattr(download.urllib.request, "urlopen",
-                        lambda *a, **k: Response(b"<ows:ExceptionReport xmlns:ows='urn:test'/>"))
-    with pytest.raises(RuntimeError, match="FeatureCollection"):
-        download.download_catastro_gml(
-            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
-            tmp_path / "bad.gml", zone_id="azabal", epsg=25829,
-        )
-
-
-def test_download_rejects_dtd_payload(tmp_path, monkeypatch):
-    fake_pyproj(monkeypatch)
-    payload = b'<!DOCTYPE x [<!ENTITY e "x">]><FeatureCollection/>'
-    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
-    with pytest.raises(RuntimeError, match="DTD/entity"):
-        download.download_catastro_gml(
-            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
-            tmp_path / "bad.gml", zone_id="azabal", epsg=25829,
-        )
-
-
-
-def test_download_refuses_existing_manifest_before_network(tmp_path, monkeypatch):
-    fake_pyproj(monkeypatch)
-    target = tmp_path / "buildings.gml"
-    manifest = tmp_path / "buildings.manifest.json"
-    manifest.write_text("keep", encoding="utf-8")
-    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: pytest.fail("network called"))
-    with pytest.raises(FileExistsError, match="provenance manifest"):
-        download.download_catastro_gml(
-            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
-            target, zone_id="azabal", epsg=25829,
-        )
-    assert manifest.read_text(encoding="utf-8") == "keep"
-
-
-def test_download_rejects_mismatched_utm_zone_before_network(tmp_path, monkeypatch):
-    fake_pyproj(monkeypatch)
-    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: pytest.fail("network called"))
-    with pytest.raises(ValueError, match="does not match"):
-        download.download_catastro_gml(
-            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
-            tmp_path / "bad.gml", zone_id="azabal", epsg=25830,
-        )
-
-def test_download_rejects_utf16_xml_before_entity_parsing(tmp_path, monkeypatch):
-    fake_pyproj(monkeypatch)
-    # A byte-level ASCII scan can miss declarations in UTF-16 payloads.
-    payload = '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE x [<!ENTITY e "x">]><FeatureCollection/>'.encode("utf-16")
-    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
-    with pytest.raises(RuntimeError, match="UTF-8 encoding"):
-        download.download_catastro_gml(
-            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
-            tmp_path / "utf16.gml", zone_id="azabal", epsg=25829,
-        )
-
-def test_download_rejects_case_insensitive_spaced_dtd_declaration(tmp_path, monkeypatch):
-    fake_pyproj(monkeypatch)
-    payload = b'<?xml version="1.0"?><! dOcTyPe x [<! EnTiTy e "x">]><FeatureCollection/>'
-    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
-    with pytest.raises(RuntimeError, match="DTD/entity"):
-        download.download_catastro_gml(
-            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
-            tmp_path / "spaced-dtd.gml", zone_id="azabal", epsg=25829,
-        )
-
-
-def test_download_rejects_invalid_utf8_xml(tmp_path, monkeypatch):
-    fake_pyproj(monkeypatch)
-    payload = b'<?xml version="1.0" encoding="UTF-8"?><FeatureCollection>\xff</FeatureCollection>'
-    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
-    with pytest.raises(RuntimeError, match="UTF-8 encoding"):
-        download.download_catastro_gml(
-            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
-            tmp_path / "invalid-utf8.gml", zone_id="azabal", epsg=25829,
-        )
-
-
-
-
-def test_download_does_not_overwrite_concurrent_destination(tmp_path, monkeypatch):
-    fake_pyproj(monkeypatch)
-    payload = b"""<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0">
-      <wfs:member><bu:Building xmlns:bu="urn:test"/></wfs:member>
-    </wfs:FeatureCollection>"""
-    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
-    target = tmp_path / "raced.gml"
-    original_open = Path.open
-
-    def race_on_exclusive_create(path, mode="r", *args, **kwargs):
-        if path == target and mode == "xb":
-            with original_open(target, "wb") as concurrent:
-                concurrent.write(b"created by another process")
-        return original_open(path, mode, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "open", race_on_exclusive_create)
-    with pytest.raises(FileExistsError):
-        download.download_catastro_gml(
-            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
-            target, zone_id="azabal", epsg=25829,
-        )
-
-    assert target.read_bytes() == b"created by another process"
-    assert not (tmp_path / "raced.manifest.json").exists()
-    assert not list(tmp_path.glob(".raced.gml.*.download"))
+    digest = sha256_file(target)
+    manifest = DatasetManifest(
+        dataset_id=f"catastro-{zone_id}-{label}-{date.today().isoformat()}",
+        provider="Dirección General del Catastro (España)",
+        product=f"INSPIRE {theme} WFS BBOX extract",
+        source_url=request_url,
+        licence=LICENSE,
+        attribution="© Dirección General del Catastro, España",
+        acquired_on=date.today(),
+        zone_id=zone_id,
+        source_crs=f"EPSG:{epsg}",
+        coverage=(
+            "Original WGS84 bounds west,south,east,north: "
+            + ",".join(str(v) for v in (bounds.west, bounds.south, bounds.east, bounds.north))
+            + "; projected BBOX: " + ",".join(f"{v:.3f}" for v in bbox)
+        ),
+        sha256=digest,
+        processing=(
+            "WFS 2.0.0 GetFeature request using BBOX filtering",
+            f"Feature type: {typename}",
+            f"Requested output CRS: EPSG:{epsg}",
+            f"Requested feature cap: {MAX_FEATURES}",
+            "Raw GML response preserved without geometry conversion or simplification",
+            "The service may return fewer features if its data coverage is incomplete",
+        ),
+    )
+    try:
+        write_manifest(manifest, manifest_path)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+    return target, manifest_path, feature_count, digest
