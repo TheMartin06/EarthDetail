@@ -6,6 +6,7 @@ receives its own manifest linked to the source file's SHA-256.
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
 
 from earthdetail.manifest import (
     DatasetManifest, read_manifest, sha256_file, verify_source, write_manifest,
@@ -88,6 +89,7 @@ def export_overture_geojson(
     temporary = target.with_name(f".{target.stem}.tmp.geojson")
     if temporary.exists():
         raise FileExistsError(f"Temporary export path already exists: {temporary}")
+    created_target = False
     try:
         frame.to_file(temporary, driver="GeoJSON", index=False)
         # GeoPandas raises on write failures. Avoid parsing the entire output
@@ -95,10 +97,22 @@ def export_overture_geojson(
         # actually produced before atomically promoting the temporary output.
         if not temporary.is_file() or temporary.stat().st_size == 0:
             raise RuntimeError("GeoParquet export did not produce a non-empty GeoJSON file.")
-        temporary.replace(target)
+        # Exclusive creation prevents a concurrent destination from being
+        # silently replaced after the initial exists() check.
+        with target.open("xb") as output:
+            created_target = True
+            with temporary.open("rb") as source_file:
+                shutil.copyfileobj(source_file, output)
     except Exception:
+        if target.exists() and not manifest_path.exists():
+            # Only remove a target created by this invocation. FileExistsError
+            # from "xb" means a concurrent file belongs to another process.
+            # The flag below is set only after exclusive creation succeeds.
+            if created_target:
+                target.unlink(missing_ok=True)
         temporary.unlink(missing_ok=True)
         raise
+    temporary.unlink(missing_ok=True)
 
     source_digest = sha256_file(source_path)
     target_digest = sha256_file(target)
