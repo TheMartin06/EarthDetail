@@ -148,3 +148,27 @@ def test_export_rejects_source_checksum_mismatch(tmp_path):
     source.write_bytes(b"PAR1 tampered")
     with pytest.raises(ValueError, match="checksum mismatch"):
         export_overture_geojson(source, tmp_path / "out.geojson")
+
+
+
+def test_export_does_not_overwrite_concurrent_destination(tmp_path, monkeypatch):
+    source = tmp_path / "source.parquet"
+    source.write_bytes(b"PAR1 raw source")
+    add_source_manifest(source)
+    install_fake_geo(monkeypatch, FakeFrame())
+    destination = tmp_path / "raced.geojson"
+    original_open = Path.open
+
+    def race_on_exclusive_create(path, mode="r", *args, **kwargs):
+        if path == destination and mode == "xb":
+            with original_open(destination, "wb") as concurrent:
+                concurrent.write(b"created by another process")
+        return original_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", race_on_exclusive_create)
+    with pytest.raises(FileExistsError):
+        export_overture_geojson(source, destination)
+
+    assert destination.read_bytes() == b"created by another process"
+    assert not (tmp_path / "raced.manifest.json").exists()
+    assert not (tmp_path / ".raced.tmp.geojson").exists()
