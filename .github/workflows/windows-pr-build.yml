@@ -40,14 +40,18 @@ jobs:
           $report = Join-Path $env:RUNNER_TEMP "earthdetail-gis-selftest.txt"
           Remove-Item $report -ErrorAction SilentlyContinue
           $env:EARTHDETAIL_GIS_SELFTEST_REPORT = $report
-          $output = & (Resolve-Path "EarthDetail-Windows-x64.exe") --self-test-gis 2>&1
-          $exitCode = $LASTEXITCODE
-          $output | ForEach-Object { Write-Host $_ }
-          if (-not (Test-Path $report)) { throw "Packaged GIS self-test did not produce its report (exit code $exitCode)." }
+          $stdout = Join-Path $env:RUNNER_TEMP "earthdetail-gis-selftest.stdout.txt"
+          $stderr = Join-Path $env:RUNNER_TEMP "earthdetail-gis-selftest.stderr.txt"
+          Remove-Item $report, $stdout, $stderr -ErrorAction SilentlyContinue
+          $env:EARTHDETAIL_GIS_SELFTEST_REPORT = $report
+          $process = Start-Process -FilePath (Resolve-Path "EarthDetail-Windows-x64.exe") -ArgumentList "--self-test-gis" -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (Test-Path $stdout) { Get-Content $stdout | ForEach-Object { Write-Host $_ } }
+          if (Test-Path $stderr) { Get-Content $stderr | ForEach-Object { Write-Host "STDERR: $_" } }
+          if (-not (Test-Path $report)) { throw "Packaged GIS self-test did not produce its report (exit code $($process.ExitCode)). See captured stdout/stderr above." }
           $result = Get-Content $report -Raw
           Write-Host $result
           if (-not $result.StartsWith("PASS:")) { throw "Packaged GIS self-test failed: $result" }
-          if ($exitCode -ne 0) { throw "Packaged GIS self-test exited with code $exitCode." }
+          if ($process.ExitCode -ne 0) { throw "Packaged GIS self-test exited with code $($process.ExitCode)." }
       - name: Smoke-test packaged desktop startup
         shell: pwsh
         run: |
