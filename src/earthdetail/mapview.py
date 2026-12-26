@@ -10,7 +10,7 @@ from pathlib import Path
 from earthdetail.i18n import tr
 from typing import Any
 
-from PySide6.QtCore import Qt, QPointF, QRectF, QThread, Signal
+from PySide6.QtCore import Qt, QPointF, QRectF, QThread, Signal, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QPolygonF, QImage, QPixmap, QPainterPath
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QGraphicsScene, QGraphicsView, QHBoxLayout,
@@ -20,6 +20,8 @@ from PySide6.QtWidgets import (
 
 
 class GeoMapView(QGraphicsView):
+    wms_refresh_requested = Signal(str, object, int, int)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setScene(QGraphicsScene(self))
@@ -33,6 +35,14 @@ class GeoMapView(QGraphicsView):
         self._background_image: QImage | None = None
         self._background_bbox: tuple[float, float, float, float] | None = None
         self._background_attribution = ""
+        self._wms_layer: str | None = None
+        self._wms_base_size = (1600, 1000)
+        self._wms_reference_scale: float | None = None
+        self._has_fitted_view = False
+        self._wms_refresh_timer = QTimer(self)
+        self._wms_refresh_timer.setSingleShot(True)
+        self._wms_refresh_timer.setInterval(500)
+        self._wms_refresh_timer.timeout.connect(self._request_wms_refresh)
         self._layers: dict[str, list[tuple[str, list[tuple[float, float]]]]] = {}
         self._visibility: dict[str, bool] = {}
         self._styles: dict[str, str] = {}
@@ -42,6 +52,25 @@ class GeoMapView(QGraphicsView):
     def wheelEvent(self, event):
         factor = 1.22 if event.angleDelta().y() > 0 else 1 / 1.22
         self.scale(factor, factor)
+        if self._wms_layer:
+            self._wms_refresh_timer.start()
+
+    def _request_wms_refresh(self):
+        if not self._wms_layer or self._background_bbox is None or not self._wms_reference_scale:
+            return
+        zoom_factor = self.transform().m11() / self._wms_reference_scale
+        if zoom_factor < 1.15:
+            return
+        try:
+            from earthdetail.wms import wms_dimensions_for_zoom
+            width, height = wms_dimensions_for_zoom(*self._wms_base_size, zoom_factor)
+        except ValueError:
+            return
+        if self._background_image is not None and (
+            width <= self._background_image.width() and height <= self._background_image.height()
+        ):
+            return
+        self.wms_refresh_requested.emit(self._wms_layer, self._background_bbox, width, height)
 
     def set_layer(self, name: str, features: list[tuple[str, list[tuple[float, float]]]], color: str | None = None, opacity: float = 1.0, order: int = 0):
         self._layers[name] = features
@@ -66,7 +95,7 @@ class GeoMapView(QGraphicsView):
 
     def set_background_image(
         self, image_bytes: bytes, bbox: tuple[float, float, float, float],
-        attribution: str = "",
+        attribution: str = "", layer: str | None = None,
     ) -> None:
         """Set a georeferenced north-up background image in WGS84."""
         image = QImage.fromData(image_bytes)
@@ -78,12 +107,20 @@ class GeoMapView(QGraphicsView):
         self._background_image = image
         self._background_bbox = tuple(float(value) for value in bbox)
         self._background_attribution = attribution.strip()
+        if layer:
+            if self._wms_layer != layer:
+                self._wms_base_size = (image.width(), image.height())
+                self._wms_reference_scale = None
+            self._wms_layer = layer
         self.redraw()
 
     def clear_background_image(self) -> None:
         self._background_image = None
         self._background_bbox = None
         self._background_attribution = ""
+        self._wms_layer = None
+        self._wms_reference_scale = None
+        self._wms_refresh_timer.stop()
         self.redraw()
 
     def clear_vector_layers(self):
@@ -105,6 +142,9 @@ class GeoMapView(QGraphicsView):
     def fit_data(self):
         if self.scene().items():
             self.fitInView(self.scene().itemsBoundingRect(), Qt.AspectRatioMode.KeepAspectRatio)
+            self._has_fitted_view = True
+            if self._wms_layer:
+                self._wms_reference_scale = self.transform().m11()
 
     def redraw(self):
         self.scene().clear()
@@ -191,7 +231,11 @@ class GeoMapView(QGraphicsView):
             item.setOpacity(self._opacities.get(layer, 1.0))
             item.setZValue(float(-self._orders.get(layer, 0)))
         self.scene().setSceneRect(0, 0, width, height)
-        self.fitInView(self.scene().sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+        if not self._has_fitted_view:
+            self.fitInView(self.scene().sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+            self._has_fitted_view = True
+            if self._wms_layer:
+                self._wms_reference_scale = self.transform().m11()
 
 
 def _path_for(points: list[QPointF], geometry: str):
@@ -314,17 +358,19 @@ class WMSCapabilitiesWorker(QThread):
 class WMSBackgroundWorker(QThread):
     finished_image = Signal(object, object)
 
-    def __init__(self, layer: str, bbox: tuple[float, float, float, float], parent=None):
+    def __init__(self, layer: str, bbox: tuple[float, float, float, float], width: int = 1600, height: int = 1000, parent=None):
         super().__init__(parent)
         self.layer = layer
         self.bbox = bbox
+        self.width = width
+        self.height = height
 
     def run(self):
         try:
             from earthdetail.wms import PNOA_MAXIMUM_CURRENT_WMS, fetch_wms_map
             result = fetch_wms_map(
                 PNOA_MAXIMUM_CURRENT_WMS, self.layer, self.bbox,
-                width=1600, height=1000, timeout=35,
+                width=self.width, height=self.height, timeout=35,
             )
             self.finished_image.emit(result, None)
         except (OSError, RuntimeError, ValueError) as exc:
@@ -375,6 +421,7 @@ class MapTab(QWidget):
             else Path.home() / ".earthdetail" / "layers.json"
         )
         self.map = GeoMapView()
+        self.map.wms_refresh_requested.connect(self.refresh_wms_background)
         self._loaded: dict[str, tuple[object, list]] = {}
         self._colors = ["#f0a35e", "#55a9d6", "#a9c77d", "#d78ac7", "#e6d36a", "#8db7e8"]
         layout = QVBoxLayout(self)
@@ -913,6 +960,14 @@ class MapTab(QWidget):
         self.wms_worker.finished_image.connect(self.pnoa_background_finished)
         self.wms_worker.start()
 
+    def refresh_wms_background(self, layer, bbox, width, height):
+        if self.wms_worker is not None and self.wms_worker.isRunning():
+            return
+        self.status.setText(f"Requesting sharper PNOA image ({width}×{height})…")
+        self.wms_worker = WMSBackgroundWorker(layer, bbox, width, height, self)
+        self.wms_worker.finished_image.connect(self.pnoa_background_finished)
+        self.wms_worker.start()
+
     def pnoa_background_finished(self, result, error):
         if error:
             self.status.setText("PNOA background request failed.")
@@ -924,6 +979,7 @@ class MapTab(QWidget):
             self.map.set_background_image(
                 result.image_bytes, result.bbox,
                 "Source: IGN / PNOA WMS · verify product-specific terms before reuse",
+                layer=result.layer,
             )
             self.status.setText(
                 f"PNOA WMS background · {result.layer} · "
