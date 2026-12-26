@@ -1,0 +1,70 @@
+name: Windows PR package validation
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate release version format
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must be X.Y.Z" }
+      - name: Install package and desktop builder
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,desktop,catastro,mtn-grid,overture-map,pnoa-raster]" pyinstaller
+          python -c "import pyproj, geopandas, pyogrio, pyarrow, rasterio, numpy, PIL; print('Bundled geospatial dependencies:', pyproj.__version__, geopandas.__version__, pyogrio.__version__, pyarrow.__version__, rasterio.__version__, numpy.__version__, PIL.__version__)"
+      - name: Run automated tests
+        run: pytest -q
+      - name: Build single-file Windows executable
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --console --name EarthDetail-Windows-x64 --paths src --add-data "VERSION;." --exclude-module PySide6.QtWebEngineCore --exclude-module PySide6.QtWebEngineWidgets --exclude-module PySide6.Qt3DCore --exclude-module PySide6.Qt3DRender --exclude-module PySide6.Qt3DWidgets --exclude-module PySide6.QtCharts --exclude-module PySide6.QtBluetooth --exclude-module PySide6.QtMultimedia --exclude-module PySide6.QtMultimediaWidgets --exclude-module PySide6.QtNetworkAuth --exclude-module PySide6.QtPdf --exclude-module PySide6.QtPdfWidgets --exclude-module PySide6.QtQuick --exclude-module PySide6.QtQml --exclude-module PySide6.QtDesigner --exclude-module PySide6.QtHelp --exclude-module PySide6.QtTest --exclude-module PySide6.QtXml --exclude-module PySide6.QtSql --collect-all rasterio --collect-all numpy --collect-all PIL --collect-all geopandas --collect-all pyogrio --collect-all pyproj --collect-all shapely --collect-all pyarrow src/earthdetail/desktop.py
+          if (-not (Test-Path dist/EarthDetail-Windows-x64.exe)) { throw "PyInstaller did not produce the expected EXE." }
+          Copy-Item dist/EarthDetail-Windows-x64.exe EarthDetail-Windows-x64.exe
+      - name: Smoke-test bundled GIS conversions
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP "earthdetail-gis-selftest.txt"
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $env:EARTHDETAIL_GIS_SELFTEST_REPORT = $report
+          $stdout = Join-Path $env:RUNNER_TEMP "earthdetail-gis-selftest.stdout.txt"
+          $stderr = Join-Path $env:RUNNER_TEMP "earthdetail-gis-selftest.stderr.txt"
+          Remove-Item $report, $stdout, $stderr -ErrorAction SilentlyContinue
+          $env:EARTHDETAIL_GIS_SELFTEST_REPORT = $report
+          $process = Start-Process -FilePath (Resolve-Path "EarthDetail-Windows-x64.exe") -ArgumentList "--self-test-gis" -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (Test-Path $stdout) { Get-Content $stdout | ForEach-Object { Write-Host $_ } }
+          if (Test-Path $stderr) { Get-Content $stderr | ForEach-Object { Write-Host "STDERR: $_" } }
+          if (-not (Test-Path $report)) { throw "Packaged GIS self-test did not produce its report (exit code $($process.ExitCode)). See captured stdout/stderr above." }
+          $result = Get-Content $report -Raw
+          Write-Host $result
+          if (-not $result.StartsWith("PASS:")) { throw "Packaged GIS self-test failed: $result" }
+          if ($process.ExitCode -ne 0) { throw "Packaged GIS self-test exited with code $($process.ExitCode)." }
+      - name: Smoke-test packaged desktop startup
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $process = Start-Process -FilePath (Resolve-Path "EarthDetail-Windows-x64.exe") -PassThru
+          Start-Sleep -Seconds 10
+          $process.Refresh()
+          if ($process.HasExited) {
+            throw "Packaged desktop application exited during startup (exit code $($process.ExitCode))."
+          }
+          Stop-Process -Id $process.Id -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EarthDetail-Windows-x64-PR
+          path: EarthDetail-Windows-x64.exe
+          if-no-files-found: error

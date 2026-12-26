@@ -99,6 +99,39 @@ class WMSMapImage:
     layer: str
 
 
+def pnoa_layer_description(layer_name: str) -> str:
+    """Explain what each advertised PNOA WMS layer is intended to display."""
+    descriptions = {
+        "OI.OrthoimageCoverage": "Ortofotografía PNOA / imagen Sentinel-2 según escala",
+        "OI.MosaicElement": "Huellas de mosaicos y metadatos de las imágenes",
+        "fondo": "Capa de contexto general; no sustituye a la ortofotografía detallada",
+    }
+    return descriptions.get(layer_name, "Capa WMS publicada por el servicio PNOA")
+
+
+def wms_dimensions_for_zoom(base_width: int, base_height: int, zoom_factor: float) -> tuple[int, int]:
+    """Return bounded WMS dimensions that add detail as the map is zoomed in."""
+    import math
+
+    if (not isinstance(base_width, int) or isinstance(base_width, bool)
+            or not isinstance(base_height, int) or isinstance(base_height, bool)
+            or base_width < 64 or base_height < 64):
+        raise ValueError("Base WMS dimensions must be integers of at least 64 pixels.")
+    if not isinstance(zoom_factor, (int, float)) or isinstance(zoom_factor, bool) or not math.isfinite(zoom_factor) or zoom_factor <= 0:
+        raise ValueError("zoom_factor must be a finite positive number.")
+    factor = max(1.0, min(float(zoom_factor), 8.0))
+    scale = min(factor, 4096 / base_width, 4096 / base_height,
+                math.sqrt(12_000_000 / (base_width * base_height)))
+    width = max(64, min(4096, int(round(base_width * scale))))
+    height = max(64, min(4096, int(round(base_height * scale))))
+    while width * height > 12_000_000:
+        if width >= height:
+            width -= 1
+        else:
+            height -= 1
+    return width, height
+
+
 def fetch_wms_map(
     endpoint: str,
     layer: str,
@@ -160,7 +193,7 @@ def fetch_wms_map(
         raise RuntimeError(f"Could not retrieve WMS map image: {exc}") from exc
     if len(payload) > max_bytes:
         raise RuntimeError(f"WMS map image exceeded the {max_bytes}-byte limit.")
-    if content_type != "image/png" or not payload.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if content_type != "image/png" or not payload.startswith(b"\x89PNG\r\n\x1a\n"):
         # Service exception XML/HTML must never be treated as an image.
         raise RuntimeError("WMS did not return a valid PNG image.")
     return WMSMapImage(bytes(payload), content_type, tuple(float(v) for v in bbox),

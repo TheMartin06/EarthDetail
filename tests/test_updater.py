@@ -98,3 +98,31 @@ def test_download_and_stage_rejects_untrusted_release_url(tmp_path):
 
     with pytest.raises(UpdateError, match="metadatos"):
         download_and_stage(release)
+
+
+
+def test_download_and_stage_does_not_overwrite_concurrent_executable(
+    monkeypatch, tmp_path
+):
+    payload = b"MZ" + b"verified executable"
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(
+        updater.urllib.request, "urlopen", lambda *_args, **_kwargs: FakeResponse(payload)
+    )
+    release = valid_release(payload)
+    destination = tmp_path / "EarthDetail" / "updates" / "EarthDetail-0.2.0.exe"
+    original_link = updater.os.link
+
+    def create_racing_destination(source, target):
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(b"concurrent file")
+        return original_link(source, target)
+
+    monkeypatch.setattr(updater.os, "link", create_racing_destination)
+
+    with pytest.raises(UpdateError, match="ya está preparada"):
+        download_and_stage(release)
+
+    assert destination.read_bytes() == b"concurrent file"
+    assert not list(destination.parent.glob("*.part"))
+    assert not (tmp_path / "EarthDetail" / "update-state.json").exists()
