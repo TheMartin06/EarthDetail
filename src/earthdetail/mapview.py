@@ -111,6 +111,7 @@ class GeoMapView(QGraphicsView):
             if self._wms_layer != layer:
                 self._wms_base_size = (image.width(), image.height())
                 self._wms_reference_scale = None
+                self._has_fitted_view = False
             self._wms_layer = layer
         self.redraw()
         if layer and self._wms_reference_scale is None:
