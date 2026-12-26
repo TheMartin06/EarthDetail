@@ -502,6 +502,7 @@ class MapTab(QWidget):
         layout.addWidget(self.status)
         self.wms_worker = None
         self.wms_capabilities_worker = None
+        self._pending_wms_refresh = None
         self.overture_export_worker = None
         self.local_cog_worker = None
         self._pnoa_result = None
@@ -969,17 +970,32 @@ class MapTab(QWidget):
         self.wms_worker.start()
 
     def refresh_wms_background(self, layer, bbox, width, height):
+        request = (layer, tuple(bbox), int(width), int(height))
         if self.wms_worker is not None and self.wms_worker.isRunning():
+            # Keep the latest zoom request; the active request may have started
+            # before the user zoomed further into the map.
+            self._pending_wms_refresh = request
             return
+        self._start_wms_refresh(request)
+
+    def _start_wms_refresh(self, request):
+        layer, bbox, width, height = request
         self.status.setText(f"Requesting sharper PNOA image ({width}×{height})…")
         self.wms_worker = WMSBackgroundWorker(layer, bbox, width, height, self)
         self.wms_worker.finished_image.connect(self.pnoa_background_finished)
         self.wms_worker.start()
 
+    def _run_pending_wms_refresh(self):
+        request = self._pending_wms_refresh
+        self._pending_wms_refresh = None
+        if request is not None:
+            self._start_wms_refresh(request)
+
     def pnoa_background_finished(self, result, error):
         if error:
             self.status.setText("PNOA background request failed.")
             QMessageBox.warning(self, "PNOA background", str(error))
+            QTimer.singleShot(0, self._run_pending_wms_refresh)
             return
         try:
             self._pnoa_result = result
@@ -996,6 +1012,8 @@ class MapTab(QWidget):
             )
         except ValueError as exc:
             QMessageBox.warning(self, "PNOA background", str(exc))
+        finally:
+            QTimer.singleShot(0, self._run_pending_wms_refresh)
 
     def save_pnoa_background(self):
         if self._pnoa_result is None:
