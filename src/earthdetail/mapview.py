@@ -113,6 +113,8 @@ class GeoMapView(QGraphicsView):
                 self._wms_reference_scale = None
             self._wms_layer = layer
         self.redraw()
+        if layer and self._wms_reference_scale is None:
+            self._wms_reference_scale = self.transform().m11()
 
     def clear_background_image(self) -> None:
         self._background_image = None
@@ -137,6 +139,11 @@ class GeoMapView(QGraphicsView):
         self._background_image = None
         self._background_bbox = None
         self._background_attribution = ""
+        self._wms_layer = None
+        self._wms_reference_scale = None
+        self._wms_refresh_timer.stop()
+        self._has_fitted_view = False
+        self.resetTransform()
         self.redraw()
 
     def fit_data(self):
@@ -956,7 +963,7 @@ class MapTab(QWidget):
             return
         layer_name = capabilities.layers[layers.index(selected)].name
         self.status.setText(f"Requesting PNOA layer {layer_name} in the background…")
-        self.wms_worker = WMSBackgroundWorker(layer_name, self.pending_wms_bbox, self)
+        self.wms_worker = WMSBackgroundWorker(layer_name, self.pending_wms_bbox, parent=self)
         self.wms_worker.finished_image.connect(self.pnoa_background_finished)
         self.wms_worker.start()
 
