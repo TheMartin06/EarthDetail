@@ -122,3 +122,30 @@ def test_fetch_wms_map_rejects_service_exception_payload(monkeypatch):
             "https://example.invalid/wms", "missing-layer",
             (-6.4, 40.1, -6.2, 40.3),
         )
+
+
+
+@pytest.mark.parametrize(
+    ("zoom", "expected"),
+    [
+        (0.5, (1600, 1000)),
+        (1.0, (1600, 1000)),
+        (2.0, (3200, 2000)),
+        (8.0, (4096, 2560)),
+        (20.0, (4096, 2560)),
+    ],
+)
+def test_wms_dimensions_for_zoom_are_bounded_and_add_detail(zoom, expected):
+    from earthdetail.wms import wms_dimensions_for_zoom
+
+    width, height = wms_dimensions_for_zoom(1600, 1000, zoom)
+    assert (width, height) == expected
+    assert width * height <= 12_000_000
+
+
+@pytest.mark.parametrize("zoom", [0, -1, float("nan"), float("inf"), True])
+def test_wms_dimensions_for_zoom_rejects_invalid_zoom(zoom):
+    from earthdetail.wms import wms_dimensions_for_zoom
+
+    with pytest.raises(ValueError, match="zoom_factor"):
+        wms_dimensions_for_zoom(1600, 1000, zoom)
