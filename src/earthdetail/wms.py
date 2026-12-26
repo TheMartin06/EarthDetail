@@ -99,6 +99,29 @@ class WMSMapImage:
     layer: str
 
 
+def wms_dimensions_for_zoom(base_width: int, base_height: int, zoom_factor: float) -> tuple[int, int]:
+    """Return bounded WMS dimensions that add detail as the map is zoomed in."""
+    import math
+
+    if (not isinstance(base_width, int) or isinstance(base_width, bool)
+            or not isinstance(base_height, int) or isinstance(base_height, bool)
+            or base_width < 64 or base_height < 64):
+        raise ValueError("Base WMS dimensions must be integers of at least 64 pixels.")
+    if not isinstance(zoom_factor, (int, float)) or isinstance(zoom_factor, bool) or not math.isfinite(zoom_factor) or zoom_factor <= 0:
+        raise ValueError("zoom_factor must be a finite positive number.")
+    factor = max(1.0, min(float(zoom_factor), 8.0))
+    scale = min(factor, 4096 / base_width, 4096 / base_height,
+                math.sqrt(12_000_000 / (base_width * base_height)))
+    width = max(64, min(4096, int(round(base_width * scale))))
+    height = max(64, min(4096, int(round(base_height * scale))))
+    while width * height > 12_000_000:
+        if width >= height:
+            width -= 1
+        else:
+            height -= 1
+    return width, height
+
+
 def fetch_wms_map(
     endpoint: str,
     layer: str,
