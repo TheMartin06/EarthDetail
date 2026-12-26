@@ -104,7 +104,7 @@ def pnoa_layer_description(layer_name: str) -> str:
     descriptions = {
         "OI.OrthoimageCoverage": "Ortofotografía PNOA / imagen Sentinel-2 según escala",
         "OI.MosaicElement": "Huellas de mosaicos y metadatos de las imágenes",
-        "fondo": "Fondo satelital mundial MODIS de baja resolución",
+        "fondo": "Capa de contexto general; no sustituye a la ortofotografía detallada",
     }
     return descriptions.get(layer_name, "Capa WMS publicada por el servicio PNOA")
 
