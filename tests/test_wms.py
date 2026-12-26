@@ -149,3 +149,12 @@ def test_wms_dimensions_for_zoom_rejects_invalid_zoom(zoom):
 
     with pytest.raises(ValueError, match="zoom_factor"):
         wms_dimensions_for_zoom(1600, 1000, zoom)
+
+
+
+def test_pnoa_layer_descriptions_distinguish_orthophoto_mosaic_and_global_background():
+    from earthdetail.wms import pnoa_layer_description
+
+    assert "Ortofotografía" in pnoa_layer_description("OI.OrthoimageCoverage")
+    assert "Huellas" in pnoa_layer_description("OI.MosaicElement")
+    assert "MODIS" in pnoa_layer_description("fondo")
