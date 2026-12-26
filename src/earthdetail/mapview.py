@@ -503,6 +503,7 @@ class MapTab(QWidget):
         self.wms_worker = None
         self.wms_capabilities_worker = None
         self._pending_wms_refresh = None
+        self._wms_request_generation = 0
         self.overture_export_worker = None
         self.local_cog_worker = None
         self._pnoa_result = None
@@ -965,8 +966,12 @@ class MapTab(QWidget):
             return
         layer_name = capabilities.layers[layers.index(selected)].name
         self.status.setText(f"Requesting PNOA layer {layer_name} in the background…")
+        self._wms_request_generation += 1
+        generation = self._wms_request_generation
         self.wms_worker = WMSBackgroundWorker(layer_name, self.pending_wms_bbox, parent=self)
-        self.wms_worker.finished_image.connect(self.pnoa_background_finished)
+        self.wms_worker.finished_image.connect(
+            lambda result, error, token=generation: self.pnoa_background_finished(result, error, token)
+        )
         self.wms_worker.start()
 
     def refresh_wms_background(self, layer, bbox, width, height):
@@ -981,8 +986,12 @@ class MapTab(QWidget):
     def _start_wms_refresh(self, request):
         layer, bbox, width, height = request
         self.status.setText(f"Requesting sharper PNOA image ({width}×{height})…")
+        self._wms_request_generation += 1
+        generation = self._wms_request_generation
         self.wms_worker = WMSBackgroundWorker(layer, bbox, width, height, self)
-        self.wms_worker.finished_image.connect(self.pnoa_background_finished)
+        self.wms_worker.finished_image.connect(
+            lambda result, error, token=generation: self.pnoa_background_finished(result, error, token)
+        )
         self.wms_worker.start()
 
     def _run_pending_wms_refresh(self):
@@ -991,7 +1000,9 @@ class MapTab(QWidget):
         if request is not None:
             self._start_wms_refresh(request)
 
-    def pnoa_background_finished(self, result, error):
+    def pnoa_background_finished(self, result, error, generation):
+        if generation != self._wms_request_generation:
+            return
         if error:
             self.status.setText("PNOA background request failed.")
             QMessageBox.warning(self, "PNOA background", str(error))
@@ -1047,6 +1058,8 @@ class MapTab(QWidget):
         )
 
     def clear(self):
+        self._wms_request_generation += 1
+        self._pending_wms_refresh = None
         self.map.clear_layers()
         self._loaded.clear()
         self.status.setText("Map display cleared. Saved layer records and source files were retained.")
