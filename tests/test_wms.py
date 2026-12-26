@@ -157,4 +157,4 @@ def test_pnoa_layer_descriptions_distinguish_orthophoto_mosaic_and_global_backgr
 
     assert "Ortofotografía" in pnoa_layer_description("OI.OrthoimageCoverage")
     assert "Huellas" in pnoa_layer_description("OI.MosaicElement")
-    assert "MODIS" in pnoa_layer_description("fondo")
+    assert "contexto general" in pnoa_layer_description("fondo")
