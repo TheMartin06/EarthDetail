@@ -952,7 +952,11 @@ class MapTab(QWidget):
             self.status.setText("PNOA WMS layer inspection failed.")
             QMessageBox.warning(self, "PNOA background", str(error))
             return
-        layers = [f"{layer.title or layer.name} ({layer.name})" for layer in capabilities.layers]
+        from earthdetail.wms import pnoa_layer_description
+        layers = [
+            f"{layer.title or layer.name} ({layer.name}) — {pnoa_layer_description(layer.name)}"
+            for layer in capabilities.layers
+        ]
         if not layers:
             self.status.setText("PNOA WMS advertised no named layers.")
             QMessageBox.information(self, "PNOA background", "No named WMS layers were advertised.")
