@@ -99,6 +99,16 @@ class WMSMapImage:
     layer: str
 
 
+def pnoa_layer_description(layer_name: str) -> str:
+    """Explain what each advertised PNOA WMS layer is intended to display."""
+    descriptions = {
+        "OI.OrthoimageCoverage": "Ortofotografía PNOA / imagen Sentinel-2 según escala",
+        "OI.MosaicElement": "Huellas de mosaicos y metadatos de las imágenes",
+        "fondo": "Fondo satelital mundial MODIS de baja resolución",
+    }
+    return descriptions.get(layer_name, "Capa WMS publicada por el servicio PNOA")
+
+
 def wms_dimensions_for_zoom(base_width: int, base_height: int, zoom_factor: float) -> tuple[int, int]:
     """Return bounded WMS dimensions that add detail as the map is zoomed in."""
     import math
