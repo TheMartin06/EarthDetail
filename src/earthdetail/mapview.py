@@ -208,13 +208,18 @@ class GeoMapView(QGraphicsView):
             west, south, east, north = self._background_bbox
             top_left = project((west, north))
             bottom_right = project((east, south))
-            pixmap = QPixmap.fromImage(self._background_image).scaled(
-                max(1, round(bottom_right.x() - top_left.x())),
-                max(1, round(bottom_right.y() - top_left.y())),
-                Qt.AspectRatioMode.IgnoreAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
+            # Keep the source raster at its native pixel resolution. Scaling it
+            # into the fixed 1000x650 scene here permanently discarded detail:
+            # later view zooms only enlarged that already-downsampled pixmap.
+            pixmap = QPixmap.fromImage(self._background_image)
+            display_width = max(1e-12, bottom_right.x() - top_left.x())
+            display_height = max(1e-12, bottom_right.y() - top_left.y())
+            scale_x, scale_y = _background_image_scale(
+                pixmap.width(), pixmap.height(), display_width, display_height
             )
             background_item = self.scene().addPixmap(pixmap)
+            from PySide6.QtGui import QTransform
+            background_item.setTransform(QTransform.fromScale(scale_x, scale_y))
             background_item.setPos(top_left)
             background_item.setZValue(-1000)
         ordered_layers = sorted(self._layers.items(), key=lambda item: (self._orders.get(item[0], 0), item[0]))
@@ -255,6 +260,17 @@ class GeoMapView(QGraphicsView):
             if self._wms_layer:
                 self._wms_reference_scale = self.transform().m11()
 
+
+
+def _background_image_scale(
+    image_width: int, image_height: int, display_width: float, display_height: float,
+) -> tuple[float, float]:
+    """Map native raster pixels to scene units without resampling the source image."""
+    values = (image_width, image_height, display_width, display_height)
+    if (image_width <= 0 or image_height <= 0
+            or not all(math.isfinite(value) and value > 0 for value in values)):
+        raise ValueError("Background image and display dimensions must be finite and positive.")
+    return display_width / image_width, display_height / image_height
 
 
 def _longitude_scale(latitude: float) -> float:
