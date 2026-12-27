@@ -199,3 +199,23 @@ def test_categorized_geojson_loader_rejects_non_wgs84_crs():
     }
     with pytest.raises(ValueError, match="not WGS84"):
         _geojson_features(payload)
+
+
+def test_osm_snapshot_rejects_non_object_elements():
+    import pytest
+
+    with pytest.raises(ValueError, match="elements must be objects"):
+        _osm_features({"elements": [None]})
+
+
+def test_osm_snapshot_rejects_non_object_way_geometry_points():
+    import pytest
+
+    payload = {
+        "elements": [
+            {"type": "way", "id": 1, "tags": {"highway": "residential"},
+             "geometry": [None]},
+        ],
+    }
+    with pytest.raises(ValueError, match="geometry points must be objects"):
+        _osm_features(payload)
