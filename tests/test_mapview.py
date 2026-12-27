@@ -343,3 +343,26 @@ def test_geojson_rejects_malformed_positions_in_coordinate_arrays():
     with pytest.raises(ValueError, match="coordinate arrays must contain valid WGS84 positions"):
         geojson_overlay_features(payload)
 
+
+
+
+def test_local_map_projection_corrects_longitude_scale_at_azabal_latitude():
+    import math
+    from earthdetail.mapview import _longitude_scale
+
+    latitude = 40.0
+    scale = _longitude_scale(latitude)
+    east_west_degrees = 0.001 / scale
+    east_west_projected = east_west_degrees * scale
+    north_south_degrees = 0.001
+
+    assert math.isclose(east_west_projected, north_south_degrees, rel_tol=1e-12)
+    assert math.isclose(scale, math.cos(math.radians(latitude)), rel_tol=1e-12)
+
+
+def test_local_map_projection_rejects_invalid_reference_latitude():
+    import pytest
+    from earthdetail.mapview import _longitude_scale
+
+    with pytest.raises(ValueError, match="finite WGS84 latitude"):
+        _longitude_scale(float("nan"))
