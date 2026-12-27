@@ -363,6 +363,9 @@ def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tup
     nodes = {}
     for item in payload.get("elements", []):
         if item.get("type") == "node" and "lon" in item and "lat" in item:
+            position = (item["lon"], item["lat"])
+            if not _is_position(position):
+                raise ValueError("OSM node coordinates must be valid WGS84 longitude/latitude values.")
             nodes[item.get("id")] = (float(item["lon"]), float(item["lat"]))
     result = {key: [] for key in ("buildings", "roads", "water", "other")}
     for item in payload.get("elements", []):
@@ -370,8 +373,13 @@ def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tup
         coords = []
         if item.get("type") == "way":
             if isinstance(item.get("geometry"), list):
-                coords = [(float(p["lon"]), float(p["lat"])) for p in item["geometry"]
-                          if "lon" in p and "lat" in p]
+                for point in item["geometry"]:
+                    if "lon" not in point or "lat" not in point:
+                        continue
+                    position = (point["lon"], point["lat"])
+                    if not _is_position(position):
+                        raise ValueError("OSM way coordinates must be valid WGS84 longitude/latitude values.")
+                    coords.append((float(point["lon"]), float(point["lat"])))
             else:
                 coords = [nodes[n] for n in item.get("nodes", []) if n in nodes]
         elif item.get("type") == "node" and item.get("id") in nodes:
