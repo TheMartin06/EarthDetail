@@ -86,3 +86,44 @@ def test_wms_background_worker_uses_requested_zoom_dimensions(monkeypatch):
     assert results[0][0].width == 3200
     assert results[0][0].height == 2000
     assert results[0][1] is None
+
+
+
+def test_geojson_multipart_geometries_are_split_into_independent_paths():
+    payload = {
+        "type": "FeatureCollection",
+        "features": [
+            {"type": "Feature", "properties": {"highway": "road"},
+             "geometry": {"type": "MultiLineString", "coordinates": [
+                 [[0, 0], [1, 1]], [[10, 10], [11, 11]],
+             ]}},
+            {"type": "Feature", "properties": {"building": "yes"},
+             "geometry": {"type": "MultiPolygon", "coordinates": [
+                 [[[20, 20], [21, 20], [21, 21], [20, 20]]],
+                 [[[30, 30], [31, 30], [31, 31], [30, 30]]],
+             ]}},
+        ],
+    }
+    result = _geojson_features(payload)
+    assert result["roads"] == [
+        ("LineString", [(0.0, 0.0), (1.0, 1.0)]),
+        ("LineString", [(10.0, 10.0), (11.0, 11.0)]),
+    ]
+    assert result["buildings"] == [
+        ("LinearRing", [(20.0, 20.0), (21.0, 20.0), (21.0, 21.0), (20.0, 20.0)]),
+        ("LinearRing", [(30.0, 30.0), (31.0, 30.0), (31.0, 31.0), (30.0, 30.0)]),
+    ]
+
+
+def test_geojson_polygon_hole_rings_are_not_joined_to_outer_ring():
+    payload = {
+        "type": "Polygon",
+        "coordinates": [
+            [[0, 0], [4, 0], [4, 4], [0, 0]],
+            [[1, 1], [2, 1], [2, 2], [1, 1]],
+        ],
+    }
+    assert geojson_overlay_features(payload) == [
+        ("LinearRing", [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 0.0)]),
+        ("LinearRing", [(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 1.0)]),
+    ]
