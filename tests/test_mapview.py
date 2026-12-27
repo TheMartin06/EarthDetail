@@ -331,3 +331,15 @@ def test_osm_snapshot_rejects_invalid_node_ids():
     }
     with pytest.raises(ValueError, match="node IDs must be positive integers"):
         _osm_features(payload)
+
+
+def test_geojson_rejects_malformed_positions_in_coordinate_arrays():
+    import pytest
+
+    payload = {
+        "type": "LineString",
+        "coordinates": [[-6.3, 40.2], {"lon": -6.2, "lat": 40.3}],
+    }
+    with pytest.raises(ValueError, match="coordinate arrays must contain valid WGS84 positions"):
+        geojson_overlay_features(payload)
+\n
