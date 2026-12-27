@@ -187,7 +187,7 @@ class GeoMapView(QGraphicsView):
         palette = {
             "buildings": ("#f0a35e", 1.5, False),
             "roads": ("#e6e0d4", 2.0, False),
-            "water": ("#55a9d6", 2.0, True),
+            "water": ("#55a9d6", 2.0, False),
             "other": ("#a9c77d", 1.4, False),
             "source_a": ("#f0a35e", 2.2, False),
             "source_b": ("#55a9d6", 2.2, False),
@@ -264,30 +264,79 @@ def _classify(tags: dict[str, Any]) -> str:
     return "other"
 
 
+def _geometry_parts(geometry: dict[str, Any]):
+    """Yield independent drawable paths without joining multipart members or rings."""
+    if not isinstance(geometry, dict):
+        return
+    kind = geometry.get("type")
+    coords = geometry.get("coordinates")
+    if kind == "GeometryCollection":
+        for child in geometry.get("geometries", []):
+            yield from _geometry_parts(child)
+        return
+    if kind == "Point":
+        if _is_position(coords):
+            yield "Point", [(float(coords[0]), float(coords[1]))]
+        return
+    if kind == "MultiPoint":
+        if isinstance(coords, list):
+            for point in coords:
+                if _is_position(point):
+                    yield "Point", [(float(point[0]), float(point[1]))]
+        return
+    if kind == "LineString":
+        points = _positions(coords)
+        if points:
+            yield "LineString", points
+        return
+    if kind == "MultiLineString":
+        if isinstance(coords, list):
+            for line in coords:
+                points = _positions(line)
+                if points:
+                    yield "LineString", points
+        return
+    if kind == "Polygon":
+        if isinstance(coords, list):
+            for ring in coords:
+                points = _positions(ring)
+                if points:
+                    yield "LinearRing", points
+        return
+    if kind == "MultiPolygon":
+        if isinstance(coords, list):
+            for polygon in coords:
+                if isinstance(polygon, list):
+                    for ring in polygon:
+                        points = _positions(ring)
+                        if points:
+                            yield "LinearRing", points
+
+
+def _is_position(value: object) -> bool:
+    return (
+        isinstance(value, (list, tuple)) and len(value) >= 2
+        and all(isinstance(item, (int, float)) and not isinstance(item, bool)
+                for item in value[:2])
+    )
+
+
+def _positions(value: object) -> list[tuple[float, float]]:
+    if not isinstance(value, list):
+        return []
+    return [
+        (float(point[0]), float(point[1]))
+        for point in value if _is_position(point)
+    ]
+
+
 def geojson_overlay_features(payload: dict[str, Any]) -> list[tuple[str, list[tuple[float, float]]]]:
-    """Flatten drawable GeoJSON geometries for a source-comparison overlay."""
+    """Return independent drawable paths for GeoJSON comparison overlays."""
     features: list[tuple[str, list[tuple[float, float]]]] = []
 
-    def walk(value):
-        if isinstance(value, list) and len(value) >= 2 and all(
-            isinstance(item, (int, float)) and not isinstance(item, bool) for item in value[:2]
-        ):
-            return [(float(value[0]), float(value[1]))]
-        if isinstance(value, list):
-            return [point for child in value for point in walk(child)]
-        return []
-
     def add(geometry):
-        if not isinstance(geometry, dict):
-            return
-        kind = geometry.get("type")
-        if kind == "GeometryCollection":
-            for child in geometry.get("geometries", []):
-                add(child)
-            return
-        coords = walk(geometry.get("coordinates"))
-        if coords:
-            features.append((kind or "LineString", coords))
+        if isinstance(geometry, dict):
+            features.extend(_geometry_parts(geometry))
 
     if payload.get("type") == "FeatureCollection":
         for feature in payload.get("features", []):
@@ -298,7 +347,6 @@ def geojson_overlay_features(payload: dict[str, Any]) -> list[tuple[str, list[tu
     else:
         add(payload)
     return features
-
 
 def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tuple[float, float]]]]]:
     nodes = {}
@@ -327,19 +375,11 @@ def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tup
 
 def _geojson_features(payload: dict[str, Any]):
     result = {key: [] for key in ("buildings", "roads", "water", "other")}
+
     def add_geometry(geometry, props):
-        if not isinstance(geometry, dict): return
-        kind, coords = geometry.get("type"), geometry.get("coordinates")
         category = _classify(props)
-        def walk(value):
-            if isinstance(value, list) and len(value) >= 2 and all(isinstance(v, (int, float)) for v in value[:2]):
-                return [(float(value[0]), float(value[1]))]
-            if isinstance(value, list):
-                return [p for child in value for p in walk(child)]
-            return []
-        points = walk(coords)
-        if points:
-            result[category].append((kind or "LineString", points))
+        result[category].extend(_geometry_parts(geometry))
+
     if payload.get("type") == "FeatureCollection":
         for feature in payload.get("features", []):
             if isinstance(feature, dict):
