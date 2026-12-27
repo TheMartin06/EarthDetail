@@ -150,3 +150,16 @@ def test_geojson_rejects_non_finite_coordinates():
     }
     with pytest.raises(ValueError, match="finite WGS84"):
         geojson_overlay_features(payload)
+
+
+
+def test_osm_snapshot_rejects_coordinates_outside_wgs84():
+    import pytest
+
+    payload = {
+        "elements": [
+            {"type": "node", "id": 1, "lon": 500000, "lat": 4450000},
+        ],
+    }
+    with pytest.raises(ValueError, match="outside WGS84"):
+        _osm_features(payload)
