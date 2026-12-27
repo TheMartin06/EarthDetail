@@ -186,3 +186,16 @@ def test_geojson_accepts_explicit_epsg_4326_crs():
     assert geojson_overlay_features(payload) == [
         ("Point", [(-6.3, 40.2)]),
     ]
+
+
+def test_categorized_geojson_loader_rejects_non_wgs84_crs():
+    import pytest
+
+    payload = {
+        "type": "Feature",
+        "properties": {"building": "yes"},
+        "geometry": {"type": "Point", "coordinates": [-6.3, 40.2]},
+        "crs": {"type": "name", "properties": {"name": "EPSG:25830"}},
+    }
+    with pytest.raises(ValueError, match="not WGS84"):
+        _geojson_features(payload)
