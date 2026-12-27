@@ -340,10 +340,14 @@ def _is_position(value: object) -> bool:
 def _positions(value: object) -> list[tuple[float, float]]:
     if not isinstance(value, list):
         return []
-    return [
-        (float(point[0]), float(point[1]))
-        for point in value if _is_position(point)
-    ]
+    positions = []
+    for point in value:
+        if not _is_position(point):
+            raise ValueError(
+                "GeoJSON coordinate arrays must contain valid WGS84 positions."
+            )
+        positions.append((float(point[0]), float(point[1])))
+    return positions
 
 
 def _validate_geojson_crs(payload: dict[str, Any]) -> None:
