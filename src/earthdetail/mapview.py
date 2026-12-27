@@ -411,11 +411,15 @@ def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tup
         raise ValueError("OSM snapshot elements must be objects.")
     nodes = {}
     for item in payload.get("elements", []):
-        if item.get("type") == "node" and "lon" in item and "lat" in item:
-            position = (item["lon"], item["lat"])
-            if not _is_position(position):
-                raise ValueError("OSM node coordinates must be valid WGS84 longitude/latitude values.")
-            nodes[item.get("id")] = (float(item["lon"]), float(item["lat"]))
+        if item.get("type") == "node":
+            node_id = item.get("id")
+            if not isinstance(node_id, int) or isinstance(node_id, bool) or node_id <= 0:
+                raise ValueError("OSM node IDs must be positive integers.")
+            if "lon" in item and "lat" in item:
+                position = (item["lon"], item["lat"])
+                if not _is_position(position):
+                    raise ValueError("OSM node coordinates must be valid WGS84 longitude/latitude values.")
+                nodes[node_id] = (float(item["lon"]), float(item["lat"]))
     result = {key: [] for key in ("buildings", "roads", "water", "other")}
     for item in payload.get("elements", []):
         tags = item.get("tags")
@@ -439,7 +443,12 @@ def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tup
                 node_refs = item.get("nodes", [])
                 if not isinstance(node_refs, list):
                     raise ValueError("OSM way nodes must be an array.")
-                coords = [nodes[n] for n in node_refs if n in nodes]
+                if any(
+                    not isinstance(node_ref, int) or isinstance(node_ref, bool) or node_ref <= 0
+                    for node_ref in node_refs
+                ):
+                    raise ValueError("OSM way node references must be positive integers.")
+                coords = [nodes[node_ref] for node_ref in node_refs if node_ref in nodes]
         elif item.get("type") == "node" and item.get("id") in nodes:
             coords = [nodes[item["id"]]]
         if not coords: continue
