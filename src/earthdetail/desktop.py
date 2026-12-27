@@ -44,6 +44,22 @@ def _project_data_dir() -> Path:
 
 
 def main() -> int:
+    if "--self-test-gis" in sys.argv:
+        import traceback
+        from earthdetail.packaged_selftest import run_gis_self_test
+        report_path = os.environ.get("EARTHDETAIL_GIS_SELFTEST_REPORT")
+        try:
+            checks = run_gis_self_test()
+            report = "PASS: " + ", ".join(checks)
+            exit_code = 0
+        except BaseException:
+            report = "FAIL\\n" + traceback.format_exc()
+            exit_code = 1
+        if report_path:
+            Path(report_path).write_text(report + "\\n", encoding="utf-8")
+        else:
+            print(report)
+        return exit_code
     if maybe_handoff():
         return 0
     try:

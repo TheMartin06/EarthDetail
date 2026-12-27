@@ -4,6 +4,11 @@ from __future__ import annotations
 import urllib.error
 import urllib.parse
 import urllib.request
+import math
+import os
+import re
+import shutil
+import tempfile
 import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
@@ -32,14 +37,36 @@ def _projected_bbox(bounds: BoundingBox, epsg: int) -> tuple[float, float, float
             "Catastro acquisition requires pyproj. Install EarthDetail with: pip install -e '.[catastro]'"
         ) from exc
     transformer = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
-    corners = [
-        transformer.transform(bounds.west, bounds.south),
-        transformer.transform(bounds.west, bounds.north),
-        transformer.transform(bounds.east, bounds.south),
-        transformer.transform(bounds.east, bounds.north),
+    # Projected parallels and meridians are generally curved. Transforming
+    # only the four corners can clip projected edges and omit boundary features.
+    # Densify all four WGS84 edges before calculating the enclosing rectangle.
+    segments = 16
+    edge_points = []
+    for index in range(segments + 1):
+        fraction = index / segments
+        longitude = bounds.west + (bounds.east - bounds.west) * fraction
+        latitude = bounds.south + (bounds.north - bounds.south) * fraction
+        edge_points.extend((
+            (longitude, bounds.south),
+            (longitude, bounds.north),
+            (bounds.west, latitude),
+            (bounds.east, latitude),
+        ))
+    projected = [
+        transformer.transform(longitude, latitude)
+        for longitude, latitude in edge_points
     ]
-    xs = [point[0] for point in corners]
-    ys = [point[1] for point in corners]
+    if any(
+        not math.isfinite(coordinate)
+        for point in projected
+        for coordinate in point
+    ):
+        raise ValueError(
+            f"Could not project the complete AOI into EPSG:{epsg}; "
+            "the projected coordinates contain non-finite values."
+        )
+    xs = [point[0] for point in projected]
+    ys = [point[1] for point in projected]
     return min(xs), min(ys), max(xs), max(ys)
 
 
@@ -108,10 +135,16 @@ def download_catastro_gml(
         raise RuntimeError(f"Could not download Catastro WFS data: {exc}") from exc
     if len(payload) > MAX_RESPONSE_BYTES:
         raise RuntimeError("Catastro WFS response exceeded the 100 MiB safety limit.")
-    if b"<!DOCTYPE" in payload.upper() or b"<!ENTITY" in payload.upper():
+    # Parse only UTF-8 XML. Checking raw bytes alone is insufficient because
+    # UTF-16/UTF-32 encodings can hide DTD declarations from an ASCII byte scan.
+    try:
+        xml_text = payload.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise RuntimeError("Catastro WFS XML must use UTF-8 encoding.") from exc
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_text, flags=re.IGNORECASE):
         raise RuntimeError("Catastro WFS response contains a prohibited DTD/entity declaration.")
     try:
-        root = ET.fromstring(payload)
+        root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
         raise RuntimeError("Catastro WFS returned invalid GML/XML.") from exc
     if _local_name(root.tag) not in {"FeatureCollection", "FeatureCollectionType"}:
@@ -128,15 +161,30 @@ def download_catastro_gml(
         raise RuntimeError("Catastro WFS returned no feature members for this area.")
 
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(f".{target.name}.download")
-    if temporary.exists():
-        raise FileExistsError(f"Temporary acquisition path already exists: {temporary}")
+    # Use a unique, exclusively-created temporary file in the destination
+    # directory. A predictable name plus exists()/write_bytes() would leave a
+    # symlink/TOCTOU window and could collide with another acquisition.
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".download", dir=target.parent
+    )
+    temporary = Path(temporary_name)
+    created_target = False
     try:
-        temporary.write_bytes(payload)
-        temporary.replace(target)
+        with os.fdopen(fd, "wb") as temporary_file:
+            temporary_file.write(payload)
+        # Exclusive creation closes the check-then-replace race: if another
+        # process creates the destination after the initial exists() check,
+        # never replace or truncate that concurrent file.
+        with target.open("xb") as output:
+            created_target = True
+            with temporary.open("rb") as source_file:
+                shutil.copyfileobj(source_file, output)
     except Exception:
+        if created_target:
+            target.unlink(missing_ok=True)
         temporary.unlink(missing_ok=True)
         raise
+    temporary.unlink(missing_ok=True)
 
     digest = sha256_file(target)
     manifest = DatasetManifest(

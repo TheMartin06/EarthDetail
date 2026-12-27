@@ -6,7 +6,7 @@ A Windows user should download one file, EarthDetail-Windows-x64.exe, double-cli
 
 ## Update design
 
-The desktop app checks the GitHub Releases API for the latest stable release. It only accepts the project's exact Windows asset name, a bounded file size and GitHub's published SHA-256 digest. The downloaded file is checked for its exact size, digest and Windows executable signature before it is staged.
+The desktop app checks the GitHub Releases API for the latest stable release. It only accepts the project's exact Windows asset name, a bounded file size and GitHub's published SHA-256 digest. The downloaded file is checked for its exact size and SHA-256 digest, and its initial `MZ` header is checked before it is staged. This header check only identifies the expected Windows executable format; it is not an Authenticode signature or publisher verification.
 
 Windows does not allow an application to overwrite its own running executable. EarthDetail therefore stages the new version under the user's LocalAppData folder. The existing shortcut remains usable: when it is opened next time, the old executable hands off to the staged version. The updater never replaces or deletes the executable currently running.
 

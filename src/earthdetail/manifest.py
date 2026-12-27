@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import shutil
+import tempfile
 from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
@@ -107,14 +110,30 @@ def sha256_file(path: str | Path, chunk_size: int = 1024 * 1024) -> str:
 
 
 def write_manifest(manifest: DatasetManifest, path: str | Path) -> None:
+    """Write a provenance sidecar without replacing a concurrently-created file."""
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(destination.name + ".tmp")
-    temporary.write_text(
-        json.dumps(manifest.to_dict(), ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
+    payload = json.dumps(manifest.to_dict(), ensure_ascii=False, indent=2) + "\n"
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent
     )
-    temporary.replace(destination)
+    temporary = Path(temporary_name)
+    created_destination = False
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(payload)
+        # Reserve the final name exclusively. Path.replace() would silently
+        # overwrite a sidecar created after a caller's earlier exists() check.
+        with destination.open("xb") as output:
+            created_destination = True
+            with temporary.open("rb") as source:
+                shutil.copyfileobj(source, output)
+    except Exception:
+        if created_destination:
+            destination.unlink(missing_ok=True)
+        raise
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def read_manifest(path: str | Path) -> DatasetManifest:

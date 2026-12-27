@@ -1,8 +1,9 @@
 """Convert verified raw Catastro GML into a separate WGS84 map layer."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
+import shutil
+import tempfile
 
 from earthdetail.manifest import (
     DatasetManifest, read_manifest, sha256_file, verify_source, write_manifest,
@@ -68,19 +69,30 @@ def export_catastro_geojson(
         raise RuntimeError(f"Could not transform Catastro geometry to EPSG:4326: {exc}") from exc
 
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(f".{target.stem}.tmp.geojson")
-    if temporary.exists():
-        raise FileExistsError(f"Temporary export path already exists: {temporary}")
+    # Keep the temporary path unpredictable and private, while preserving the
+    # .geojson suffix required by GDAL/GeoPandas. Do not parse the entire output
+    # back into memory just to validate it.
+    temporary_dir = Path(tempfile.mkdtemp(
+        prefix=f".{target.stem}.", suffix=".export", dir=target.parent
+    ))
+    temporary = temporary_dir / target.name
+    created_target = False
     try:
         frame.to_file(temporary, driver="GeoJSON", index=False)
-        with temporary.open("r", encoding="utf-8") as handle:
-            payload = json.load(handle)
-        if payload.get("type") != "FeatureCollection" or not isinstance(payload.get("features"), list):
-            raise RuntimeError("Conversion did not produce a valid GeoJSON FeatureCollection.")
-        temporary.replace(target)
+        if not temporary.is_file() or temporary.stat().st_size == 0:
+            raise RuntimeError("Catastro conversion did not produce a non-empty GeoJSON file.")
+        # Exclusive creation prevents a concurrent destination from being
+        # silently overwritten after the earlier existence check.
+        with target.open("xb") as output:
+            created_target = True
+            with temporary.open("rb") as source_file:
+                shutil.copyfileobj(source_file, output)
     except Exception:
-        temporary.unlink(missing_ok=True)
+        if created_target:
+            target.unlink(missing_ok=True)
+        shutil.rmtree(temporary_dir, ignore_errors=True)
         raise
+    shutil.rmtree(temporary_dir, ignore_errors=True)
 
     digest = sha256_file(target)
     derived_manifest = DatasetManifest(

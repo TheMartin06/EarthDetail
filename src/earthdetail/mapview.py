@@ -6,11 +6,12 @@ not edit OSM or imply that a background map/orthophoto has been downloaded.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from earthdetail.i18n import tr
 from typing import Any
 
-from PySide6.QtCore import Qt, QPointF, QRectF, QThread, Signal
+from PySide6.QtCore import Qt, QPointF, QRectF, QThread, Signal, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QPolygonF, QImage, QPixmap, QPainterPath
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QGraphicsScene, QGraphicsView, QHBoxLayout,
@@ -20,6 +21,8 @@ from PySide6.QtWidgets import (
 
 
 class GeoMapView(QGraphicsView):
+    wms_refresh_requested = Signal(str, object, int, int)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setScene(QGraphicsScene(self))
@@ -33,6 +36,14 @@ class GeoMapView(QGraphicsView):
         self._background_image: QImage | None = None
         self._background_bbox: tuple[float, float, float, float] | None = None
         self._background_attribution = ""
+        self._wms_layer: str | None = None
+        self._wms_base_size = (1600, 1000)
+        self._wms_reference_scale: float | None = None
+        self._has_fitted_view = False
+        self._wms_refresh_timer = QTimer(self)
+        self._wms_refresh_timer.setSingleShot(True)
+        self._wms_refresh_timer.setInterval(500)
+        self._wms_refresh_timer.timeout.connect(self._request_wms_refresh)
         self._layers: dict[str, list[tuple[str, list[tuple[float, float]]]]] = {}
         self._visibility: dict[str, bool] = {}
         self._styles: dict[str, str] = {}
@@ -42,6 +53,25 @@ class GeoMapView(QGraphicsView):
     def wheelEvent(self, event):
         factor = 1.22 if event.angleDelta().y() > 0 else 1 / 1.22
         self.scale(factor, factor)
+        if self._wms_layer:
+            self._wms_refresh_timer.start()
+
+    def _request_wms_refresh(self):
+        if not self._wms_layer or self._background_bbox is None or not self._wms_reference_scale:
+            return
+        zoom_factor = self.transform().m11() / self._wms_reference_scale
+        if zoom_factor < 1.15:
+            return
+        try:
+            from earthdetail.wms import wms_dimensions_for_zoom
+            width, height = wms_dimensions_for_zoom(*self._wms_base_size, zoom_factor)
+        except ValueError:
+            return
+        if self._background_image is not None and (
+            width <= self._background_image.width() and height <= self._background_image.height()
+        ):
+            return
+        self.wms_refresh_requested.emit(self._wms_layer, self._background_bbox, width, height)
 
     def set_layer(self, name: str, features: list[tuple[str, list[tuple[float, float]]]], color: str | None = None, opacity: float = 1.0, order: int = 0):
         self._layers[name] = features
@@ -66,7 +96,7 @@ class GeoMapView(QGraphicsView):
 
     def set_background_image(
         self, image_bytes: bytes, bbox: tuple[float, float, float, float],
-        attribution: str = "",
+        attribution: str = "", layer: str | None = None,
     ) -> None:
         """Set a georeferenced north-up background image in WGS84."""
         image = QImage.fromData(image_bytes)
@@ -78,12 +108,23 @@ class GeoMapView(QGraphicsView):
         self._background_image = image
         self._background_bbox = tuple(float(value) for value in bbox)
         self._background_attribution = attribution.strip()
+        if layer:
+            if self._wms_layer != layer:
+                self._wms_base_size = (image.width(), image.height())
+                self._wms_reference_scale = None
+                self._has_fitted_view = False
+            self._wms_layer = layer
         self.redraw()
+        if layer and self._wms_reference_scale is None:
+            self._wms_reference_scale = self.transform().m11()
 
     def clear_background_image(self) -> None:
         self._background_image = None
         self._background_bbox = None
         self._background_attribution = ""
+        self._wms_layer = None
+        self._wms_reference_scale = None
+        self._wms_refresh_timer.stop()
         self.redraw()
 
     def clear_vector_layers(self):
@@ -100,11 +141,19 @@ class GeoMapView(QGraphicsView):
         self._background_image = None
         self._background_bbox = None
         self._background_attribution = ""
+        self._wms_layer = None
+        self._wms_reference_scale = None
+        self._wms_refresh_timer.stop()
+        self._has_fitted_view = False
+        self.resetTransform()
         self.redraw()
 
     def fit_data(self):
         if self.scene().items():
             self.fitInView(self.scene().itemsBoundingRect(), Qt.AspectRatioMode.KeepAspectRatio)
+            self._has_fitted_view = True
+            if self._wms_layer:
+                self._wms_reference_scale = self.transform().m11()
 
     def redraw(self):
         self.scene().clear()
@@ -117,29 +166,38 @@ class GeoMapView(QGraphicsView):
             self.scene().setSceneRect(0, 0, 900, 520)
             self.scene().addText("Open a GeoJSON file or saved OSM snapshot to view local features.")
             return
-        min_lon = min(p[0] for p in all_points); max_lon = max(p[0] for p in all_points)
         min_lat = min(p[1] for p in all_points); max_lat = max(p[1] for p in all_points)
-        if max_lon - min_lon < 1e-8: max_lon += 0.001
-        if max_lat - min_lat < 1e-8: max_lat += 0.001
+        reference_latitude = (min_lat + max_lat) / 2.0
+        longitude_scale = _longitude_scale(reference_latitude)
+        projected_points = [
+            (lon * longitude_scale, lat) for lon, lat in all_points
+        ]
+        min_x = min(point[0] for point in projected_points)
+        max_x = max(point[0] for point in projected_points)
+        min_y = min(point[1] for point in projected_points)
+        max_y = max(point[1] for point in projected_points)
+        if max_x - min_x < 1e-8: max_x += 0.001
+        if max_y - min_y < 1e-8: max_y += 0.001
         width, height = 1000.0, 650.0
         margin = 30.0
-        sx = (width - 2 * margin) / (max_lon - min_lon)
-        sy = (height - 2 * margin) / (max_lat - min_lat)
+        sx = (width - 2 * margin) / (max_x - min_x)
+        sy = (height - 2 * margin) / (max_y - min_y)
         scale = min(sx, sy)
-        used_w = (max_lon - min_lon) * scale
-        used_h = (max_lat - min_lat) * scale
+        used_w = (max_x - min_x) * scale
+        used_h = (max_y - min_y) * scale
         ox = (width - used_w) / 2
         oy = (height - used_h) / 2
 
         def project(point):
             lon, lat = point
-            return QPointF(ox + (lon - min_lon) * scale,
-                           height - oy - (lat - min_lat) * scale)
+            x = lon * longitude_scale
+            return QPointF(ox + (x - min_x) * scale,
+                           height - oy - (lat - min_y) * scale)
 
         palette = {
             "buildings": ("#f0a35e", 1.5, False),
             "roads": ("#e6e0d4", 2.0, False),
-            "water": ("#55a9d6", 2.0, True),
+            "water": ("#55a9d6", 2.0, False),
             "other": ("#a9c77d", 1.4, False),
             "source_a": ("#f0a35e", 2.2, False),
             "source_b": ("#55a9d6", 2.2, False),
@@ -150,13 +208,18 @@ class GeoMapView(QGraphicsView):
             west, south, east, north = self._background_bbox
             top_left = project((west, north))
             bottom_right = project((east, south))
-            pixmap = QPixmap.fromImage(self._background_image).scaled(
-                max(1, round(bottom_right.x() - top_left.x())),
-                max(1, round(bottom_right.y() - top_left.y())),
-                Qt.AspectRatioMode.IgnoreAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
+            # Keep the source raster at its native pixel resolution. Scaling it
+            # into the fixed 1000x650 scene here permanently discarded detail:
+            # later view zooms only enlarged that already-downsampled pixmap.
+            pixmap = QPixmap.fromImage(self._background_image)
+            display_width = max(1e-12, bottom_right.x() - top_left.x())
+            display_height = max(1e-12, bottom_right.y() - top_left.y())
+            scale_x, scale_y = _background_image_scale(
+                pixmap.width(), pixmap.height(), display_width, display_height
             )
             background_item = self.scene().addPixmap(pixmap)
+            from PySide6.QtGui import QTransform
+            background_item.setTransform(QTransform.fromScale(scale_x, scale_y))
             background_item.setPos(top_left)
             background_item.setZValue(-1000)
         ordered_layers = sorted(self._layers.items(), key=lambda item: (self._orders.get(item[0], 0), item[0]))
@@ -191,8 +254,30 @@ class GeoMapView(QGraphicsView):
             item.setOpacity(self._opacities.get(layer, 1.0))
             item.setZValue(float(-self._orders.get(layer, 0)))
         self.scene().setSceneRect(0, 0, width, height)
-        self.fitInView(self.scene().sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+        if not self._has_fitted_view:
+            self.fitInView(self.scene().sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+            self._has_fitted_view = True
+            if self._wms_layer:
+                self._wms_reference_scale = self.transform().m11()
 
+
+
+def _background_image_scale(
+    image_width: int, image_height: int, display_width: float, display_height: float,
+) -> tuple[float, float]:
+    """Map native raster pixels to scene units without resampling the source image."""
+    values = (image_width, image_height, display_width, display_height)
+    if (image_width <= 0 or image_height <= 0
+            or not all(math.isfinite(value) and value > 0 for value in values)):
+        raise ValueError("Background image and display dimensions must be finite and positive.")
+    return display_width / image_width, display_height / image_height
+
+
+def _longitude_scale(latitude: float) -> float:
+    """Approximate local east-west metric scale for a compact WGS84 map extent."""
+    if not isinstance(latitude, (int, float)) or isinstance(latitude, bool) or not math.isfinite(latitude) or not -90 <= latitude <= 90:
+        raise ValueError("Reference latitude must be a finite WGS84 latitude.")
+    return max(1e-12, math.cos(math.radians(latitude)))
 
 def _path_for(points: list[QPointF], geometry: str):
     from PySide6.QtGui import QPainterPath
@@ -200,7 +285,7 @@ def _path_for(points: list[QPointF], geometry: str):
     if not points: return path
     path.moveTo(points[0])
     for point in points[1:]: path.lineTo(point)
-    if geometry in {"Polygon", "MultiPolygon"} and len(points) > 2:
+    if geometry in {"Polygon", "MultiPolygon", "LinearRing"} and len(points) > 2:
         path.closeSubpath()
     return path
 
@@ -212,57 +297,194 @@ def _classify(tags: dict[str, Any]) -> str:
     return "other"
 
 
+def _geometry_parts(geometry: dict[str, Any]):
+    """Yield independent drawable paths without joining multipart members or rings."""
+    if not isinstance(geometry, dict):
+        return
+    kind = geometry.get("type")
+    coords = geometry.get("coordinates")
+    if kind == "GeometryCollection":
+        children = geometry.get("geometries")
+        if not isinstance(children, list):
+            raise ValueError("GeoJSON GeometryCollection must contain a geometries array.")
+        if any(not isinstance(child, dict) for child in children):
+            raise ValueError("GeoJSON GeometryCollection members must be geometry objects.")
+        for child in children:
+            yield from _geometry_parts(child)
+        return
+    if kind == "Point":
+        if _is_position(coords):
+            yield "Point", [(float(coords[0]), float(coords[1]))]
+        return
+    if kind == "MultiPoint":
+        if isinstance(coords, list):
+            for point in coords:
+                if _is_position(point):
+                    yield "Point", [(float(point[0]), float(point[1]))]
+        return
+    if kind == "LineString":
+        points = _positions(coords)
+        if points:
+            yield "LineString", points
+        return
+    if kind == "MultiLineString":
+        if isinstance(coords, list):
+            for line in coords:
+                points = _positions(line)
+                if points:
+                    yield "LineString", points
+        return
+    if kind == "Polygon":
+        if isinstance(coords, list):
+            for ring in coords:
+                points = _positions(ring)
+                if points:
+                    yield "LinearRing", points
+        return
+    if kind == "MultiPolygon":
+        if isinstance(coords, list):
+            for polygon in coords:
+                if isinstance(polygon, list):
+                    for ring in polygon:
+                        points = _positions(ring)
+                        if points:
+                            yield "LinearRing", points
+
+
+def _is_position(value: object) -> bool:
+    if not (
+        isinstance(value, (list, tuple)) and len(value) >= 2
+        and all(isinstance(item, (int, float)) and not isinstance(item, bool)
+                for item in value[:2])
+    ):
+        return False
+    lon, lat = float(value[0]), float(value[1])
+    if not (math.isfinite(lon) and math.isfinite(lat)):
+        raise ValueError("GeoJSON coordinates must be finite WGS84 longitude/latitude values.")
+    if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+        raise ValueError(
+            "GeoJSON coordinates are outside WGS84 longitude/latitude bounds. "
+            "Reproject the source to EPSG:4326 before loading it."
+        )
+    return True
+
+
+def _positions(value: object) -> list[tuple[float, float]]:
+    if not isinstance(value, list):
+        return []
+    positions = []
+    for point in value:
+        if not _is_position(point):
+            raise ValueError(
+                "GeoJSON coordinate arrays must contain valid WGS84 positions."
+            )
+        positions.append((float(point[0]), float(point[1])))
+    return positions
+
+
+def _validate_geojson_crs(payload: dict[str, Any]) -> None:
+    """Reject legacy GeoJSON CRS declarations that contradict RFC 7946 WGS84."""
+    crs = payload.get("crs")
+    if crs is None:
+        return
+    if not isinstance(crs, dict) or crs.get("type") != "name":
+        raise ValueError(
+            "GeoJSON declares an unsupported coordinate reference system; "
+            "reproject the source to EPSG:4326 before loading it."
+        )
+    properties = crs.get("properties")
+    name = properties.get("name") if isinstance(properties, dict) else None
+    if not isinstance(name, str):
+        raise ValueError(
+            "GeoJSON declares an unsupported coordinate reference system; "
+            "reproject the source to EPSG:4326 before loading it."
+        )
+    normalized = name.strip().upper().replace(" ", "")
+    accepted = {
+        "EPSG:4326",
+        "URN:OGC:DEF:CRS:EPSG::4326",
+        "HTTP://WWW.OPENGIS.NET/DEF/CRS/EPSG/0/4326",
+        "CRS:84",
+        "OGC:CRS84",
+        "URN:OGC:DEF:CRS:OGC:1.3:CRS84",
+    }
+    if normalized not in accepted:
+        raise ValueError(
+            f"GeoJSON CRS '{name}' is not WGS84. "
+            "Reproject the source to EPSG:4326 before loading it."
+        )
+
+
 def geojson_overlay_features(payload: dict[str, Any]) -> list[tuple[str, list[tuple[float, float]]]]:
-    """Flatten drawable GeoJSON geometries for a source-comparison overlay."""
+    """Return independent drawable paths for GeoJSON comparison overlays."""
+    if not isinstance(payload, dict):
+        raise ValueError("GeoJSON document must be an object.")
+    _validate_geojson_crs(payload)
     features: list[tuple[str, list[tuple[float, float]]]] = []
 
-    def walk(value):
-        if isinstance(value, list) and len(value) >= 2 and all(
-            isinstance(item, (int, float)) and not isinstance(item, bool) for item in value[:2]
-        ):
-            return [(float(value[0]), float(value[1]))]
-        if isinstance(value, list):
-            return [point for child in value for point in walk(child)]
-        return []
-
     def add(geometry):
-        if not isinstance(geometry, dict):
-            return
-        kind = geometry.get("type")
-        if kind == "GeometryCollection":
-            for child in geometry.get("geometries", []):
-                add(child)
-            return
-        coords = walk(geometry.get("coordinates"))
-        if coords:
-            features.append((kind or "LineString", coords))
+        if isinstance(geometry, dict):
+            features.extend(_geometry_parts(geometry))
 
     if payload.get("type") == "FeatureCollection":
-        for feature in payload.get("features", []):
-            if isinstance(feature, dict):
-                add(feature.get("geometry"))
+        collection_features = payload.get("features")
+        if not isinstance(collection_features, list):
+            raise ValueError("GeoJSON FeatureCollection must contain a features array.")
+        if any(not isinstance(feature, dict) for feature in collection_features):
+            raise ValueError("GeoJSON FeatureCollection members must be feature objects.")
+        for feature in collection_features:
+            add(feature.get("geometry"))
     elif payload.get("type") == "Feature":
         add(payload.get("geometry"))
     else:
         add(payload)
     return features
 
-
 def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tuple[float, float]]]]]:
+    if not isinstance(payload, dict) or not isinstance(payload.get("elements"), list):
+        raise ValueError("OSM snapshot must contain an elements array.")
+    if any(not isinstance(item, dict) for item in payload["elements"]):
+        raise ValueError("OSM snapshot elements must be objects.")
     nodes = {}
     for item in payload.get("elements", []):
-        if item.get("type") == "node" and "lon" in item and "lat" in item:
-            nodes[item.get("id")] = (float(item["lon"]), float(item["lat"]))
+        if item.get("type") == "node":
+            node_id = item.get("id")
+            if not isinstance(node_id, int) or isinstance(node_id, bool) or node_id <= 0:
+                raise ValueError("OSM node IDs must be positive integers.")
+            if "lon" in item and "lat" in item:
+                position = (item["lon"], item["lat"])
+                if not _is_position(position):
+                    raise ValueError("OSM node coordinates must be valid WGS84 longitude/latitude values.")
+                nodes[node_id] = (float(item["lon"]), float(item["lat"]))
     result = {key: [] for key in ("buildings", "roads", "water", "other")}
     for item in payload.get("elements", []):
-        tags = item.get("tags") or {}
+        tags = item.get("tags")
+        if tags is None:
+            tags = {}
+        if not isinstance(tags, dict):
+            raise ValueError("OSM element tags must be an object.")
         coords = []
         if item.get("type") == "way":
             if isinstance(item.get("geometry"), list):
-                coords = [(float(p["lon"]), float(p["lat"])) for p in item["geometry"]
-                          if "lon" in p and "lat" in p]
+                for point in item["geometry"]:
+                    if not isinstance(point, dict):
+                        raise ValueError("OSM way geometry points must be objects.")
+                    if "lon" not in point or "lat" not in point:
+                        continue
+                    position = (point["lon"], point["lat"])
+                    if not _is_position(position):
+                        raise ValueError("OSM way coordinates must be valid WGS84 longitude/latitude values.")
+                    coords.append((float(point["lon"]), float(point["lat"])))
             else:
-                coords = [nodes[n] for n in item.get("nodes", []) if n in nodes]
+                node_refs = item.get("nodes", [])
+                if not isinstance(node_refs, list):
+                    raise ValueError("OSM way nodes must be an array.")
+                if any(
+                    not isinstance(node_ref, int) or isinstance(node_ref, bool) or node_ref <= 0
+                    for node_ref in node_refs
+                ):
+                    raise ValueError("OSM way node references must be positive integers.")
+                coords = [nodes[node_ref] for node_ref in node_refs if node_ref in nodes]
         elif item.get("type") == "node" and item.get("id") in nodes:
             coords = [nodes[item["id"]]]
         if not coords: continue
@@ -274,26 +496,31 @@ def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tup
 
 
 def _geojson_features(payload: dict[str, Any]):
+    if not isinstance(payload, dict):
+        raise ValueError("GeoJSON document must be an object.")
+    _validate_geojson_crs(payload)
     result = {key: [] for key in ("buildings", "roads", "water", "other")}
+
     def add_geometry(geometry, props):
-        if not isinstance(geometry, dict): return
-        kind, coords = geometry.get("type"), geometry.get("coordinates")
+        if not isinstance(props, dict):
+            raise ValueError("GeoJSON feature properties must be an object or null.")
         category = _classify(props)
-        def walk(value):
-            if isinstance(value, list) and len(value) >= 2 and all(isinstance(v, (int, float)) for v in value[:2]):
-                return [(float(value[0]), float(value[1]))]
-            if isinstance(value, list):
-                return [p for child in value for p in walk(child)]
-            return []
-        points = walk(coords)
-        if points:
-            result[category].append((kind or "LineString", points))
+        if geometry is not None and not isinstance(geometry, dict):
+            raise ValueError("GeoJSON feature geometry must be an object or null.")
+        result[category].extend(_geometry_parts(geometry))
+
     if payload.get("type") == "FeatureCollection":
-        for feature in payload.get("features", []):
-            if isinstance(feature, dict):
-                add_geometry(feature.get("geometry"), feature.get("properties") or {})
+        collection_features = payload.get("features")
+        if not isinstance(collection_features, list):
+            raise ValueError("GeoJSON FeatureCollection must contain a features array.")
+        for feature in collection_features:
+            if not isinstance(feature, dict) or feature.get("type") != "Feature":
+                raise ValueError("GeoJSON FeatureCollection members must be Feature objects.")
+            properties = feature.get("properties")
+            add_geometry(feature.get("geometry"), {} if properties is None else properties)
     elif payload.get("type") == "Feature":
-        add_geometry(payload.get("geometry"), payload.get("properties") or {})
+        properties = payload.get("properties")
+        add_geometry(payload.get("geometry"), {} if properties is None else properties)
     else:
         add_geometry(payload, {})
     return result
@@ -314,17 +541,19 @@ class WMSCapabilitiesWorker(QThread):
 class WMSBackgroundWorker(QThread):
     finished_image = Signal(object, object)
 
-    def __init__(self, layer: str, bbox: tuple[float, float, float, float], parent=None):
+    def __init__(self, layer: str, bbox: tuple[float, float, float, float], width: int = 1600, height: int = 1000, parent=None):
         super().__init__(parent)
         self.layer = layer
         self.bbox = bbox
+        self.width = width
+        self.height = height
 
     def run(self):
         try:
             from earthdetail.wms import PNOA_MAXIMUM_CURRENT_WMS, fetch_wms_map
             result = fetch_wms_map(
                 PNOA_MAXIMUM_CURRENT_WMS, self.layer, self.bbox,
-                width=1600, height=1000, timeout=35,
+                width=self.width, height=self.height, timeout=35,
             )
             self.finished_image.emit(result, None)
         except (OSError, RuntimeError, ValueError) as exc:
@@ -375,6 +604,7 @@ class MapTab(QWidget):
             else Path.home() / ".earthdetail" / "layers.json"
         )
         self.map = GeoMapView()
+        self.map.wms_refresh_requested.connect(self.refresh_wms_background)
         self._loaded: dict[str, tuple[object, list]] = {}
         self._colors = ["#f0a35e", "#55a9d6", "#a9c77d", "#d78ac7", "#e6d36a", "#8db7e8"]
         layout = QVBoxLayout(self)
@@ -447,6 +677,8 @@ class MapTab(QWidget):
         layout.addWidget(self.status)
         self.wms_worker = None
         self.wms_capabilities_worker = None
+        self._pending_wms_refresh = None
+        self._wms_request_generation = 0
         self.overture_export_worker = None
         self.local_cog_worker = None
         self._pnoa_result = None
@@ -895,7 +1127,11 @@ class MapTab(QWidget):
             self.status.setText("PNOA WMS layer inspection failed.")
             QMessageBox.warning(self, "PNOA background", str(error))
             return
-        layers = [f"{layer.title or layer.name} ({layer.name})" for layer in capabilities.layers]
+        from earthdetail.wms import pnoa_layer_description
+        layers = [
+            f"{layer.title or layer.name} ({layer.name}) — {pnoa_layer_description(layer.name)}"
+            for layer in capabilities.layers
+        ]
         if not layers:
             self.status.setText("PNOA WMS advertised no named layers.")
             QMessageBox.information(self, "PNOA background", "No named WMS layers were advertised.")
@@ -909,14 +1145,47 @@ class MapTab(QWidget):
             return
         layer_name = capabilities.layers[layers.index(selected)].name
         self.status.setText(f"Requesting PNOA layer {layer_name} in the background…")
-        self.wms_worker = WMSBackgroundWorker(layer_name, self.pending_wms_bbox, self)
-        self.wms_worker.finished_image.connect(self.pnoa_background_finished)
+        self._wms_request_generation += 1
+        generation = self._wms_request_generation
+        self.wms_worker = WMSBackgroundWorker(layer_name, self.pending_wms_bbox, parent=self)
+        self.wms_worker.finished_image.connect(
+            lambda result, error, token=generation: self.pnoa_background_finished(result, error, token)
+        )
         self.wms_worker.start()
 
-    def pnoa_background_finished(self, result, error):
+    def refresh_wms_background(self, layer, bbox, width, height):
+        request = (layer, tuple(bbox), int(width), int(height))
+        if self.wms_worker is not None and self.wms_worker.isRunning():
+            # Keep the latest zoom request; the active request may have started
+            # before the user zoomed further into the map.
+            self._pending_wms_refresh = request
+            return
+        self._start_wms_refresh(request)
+
+    def _start_wms_refresh(self, request):
+        layer, bbox, width, height = request
+        self.status.setText(f"Requesting sharper PNOA image ({width}×{height})…")
+        self._wms_request_generation += 1
+        generation = self._wms_request_generation
+        self.wms_worker = WMSBackgroundWorker(layer, bbox, width, height, self)
+        self.wms_worker.finished_image.connect(
+            lambda result, error, token=generation: self.pnoa_background_finished(result, error, token)
+        )
+        self.wms_worker.start()
+
+    def _run_pending_wms_refresh(self):
+        request = self._pending_wms_refresh
+        self._pending_wms_refresh = None
+        if request is not None:
+            self._start_wms_refresh(request)
+
+    def pnoa_background_finished(self, result, error, generation):
+        if generation != self._wms_request_generation:
+            return
         if error:
             self.status.setText("PNOA background request failed.")
             QMessageBox.warning(self, "PNOA background", str(error))
+            QTimer.singleShot(0, self._run_pending_wms_refresh)
             return
         try:
             self._pnoa_result = result
@@ -924,6 +1193,7 @@ class MapTab(QWidget):
             self.map.set_background_image(
                 result.image_bytes, result.bbox,
                 "Source: IGN / PNOA WMS · verify product-specific terms before reuse",
+                layer=result.layer,
             )
             self.status.setText(
                 f"PNOA WMS background · {result.layer} · "
@@ -932,6 +1202,8 @@ class MapTab(QWidget):
             )
         except ValueError as exc:
             QMessageBox.warning(self, "PNOA background", str(exc))
+        finally:
+            QTimer.singleShot(0, self._run_pending_wms_refresh)
 
     def save_pnoa_background(self):
         if self._pnoa_result is None:
@@ -965,6 +1237,8 @@ class MapTab(QWidget):
         )
 
     def clear(self):
+        self._wms_request_generation += 1
+        self._pending_wms_refresh = None
         self.map.clear_layers()
         self._loaded.clear()
         self.status.setText("Map display cleared. Saved layer records and source files were retained.")

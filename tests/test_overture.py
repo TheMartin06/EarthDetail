@@ -150,3 +150,97 @@ def test_download_overture_rejects_unknown_feature_type(tmp_path):
             zone_id="azabal",
             release=overture.OvertureRelease("2026-12-16.0"),
         )
+
+
+def test_download_overture_refuses_existing_manifest_before_client(tmp_path, monkeypatch):
+    destination = tmp_path / "buildings.parquet"
+    manifest = tmp_path / "buildings.manifest.json"
+    manifest.write_text("keep", encoding="utf-8")
+    monkeypatch.setitem(__import__("sys").modules, "overturemaps", None)
+    with pytest.raises(FileExistsError, match="provenance manifest"):
+        overture.download_overture(
+            "building",
+            BoundingBox(-6.2, 40.2, -6.1, 40.3),
+            destination,
+            zone_id="azabal",
+            release=overture.OvertureRelease("2026-12-16.0"),
+        )
+    assert manifest.read_text(encoding="utf-8") == "keep"
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize("release_id", ["../latest", "", "x" * 41, "release/unsafe"])
+def test_download_overture_rejects_invalid_release_identifier(tmp_path, release_id):
+    with pytest.raises(ValueError, match="release identifier"):
+        overture.download_overture(
+            "building",
+            BoundingBox(-6.2, 40.2, -6.1, 40.3),
+            tmp_path / "data.parquet",
+            zone_id="azabal",
+            release=overture.OvertureRelease(release_id),
+        )
+
+
+def test_download_overture_does_not_overwrite_concurrent_destination(tmp_path, monkeypatch):
+    destination = tmp_path / "buildings.parquet"
+
+    class Reader:
+        schema = "mock-schema"
+
+    class Writer:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+
+    def record_batch_reader(*args, **kwargs):
+        return Reader()
+
+    def get_writer(fmt, path, *, schema):
+        Path(path).write_bytes(b"PAR1 temporary data")
+        return Writer()
+
+    real_path_open = Path.open
+
+    def create_concurrent_destination(path, mode="r", *args, **kwargs):
+        if path == destination and mode == "xb":
+            destination.write_bytes(b"concurrent user's data")
+        return real_path_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", create_concurrent_destination)
+    monkeypatch.setitem(__import__("sys").modules, "overturemaps", type("M", (), {
+        "record_batch_reader": staticmethod(record_batch_reader)
+    })())
+    monkeypatch.setitem(__import__("sys").modules, "overturemaps.core", type("C", (), {
+        "StacIndexWarning": type("StacIndexWarning", (Warning,), {}),
+    })())
+    monkeypatch.setitem(__import__("sys").modules, "overturemaps.writers", type("W", (), {
+        "copy": staticmethod(lambda reader, writer: None),
+        "get_writer": staticmethod(get_writer),
+    })())
+
+    with pytest.raises(FileExistsError):
+        overture.download_overture(
+            "building",
+            BoundingBox(-6.2, 40.2, -6.1, 40.3),
+            destination,
+            zone_id="azabal",
+            release=overture.OvertureRelease("2026-12-16.0"),
+        )
+
+    assert destination.read_bytes() == b"concurrent user's data"
+    assert not (tmp_path / "buildings.manifest.json").exists()
+    assert not list(tmp_path.glob(".*.parquet"))
+
+
+def test_download_overture_limits_geographic_area(tmp_path):
+    # A 0.2° square around Extremadura is roughly 370 km²: below the
+    # old 2° width/height caps, but too large for a local acquisition.
+    with pytest.raises(ValueError, match="100 km²"):
+        overture.download_overture(
+            "building",
+            BoundingBox(-6.3, 40.2, -6.1, 40.4),
+            tmp_path / "too-large.parquet",
+            zone_id="azabal",
+            release=overture.OvertureRelease("2026-12-16.0"),
+        )

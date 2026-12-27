@@ -129,3 +129,106 @@ def test_download_rejects_mismatched_utm_zone_before_network(tmp_path, monkeypat
             "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
             tmp_path / "bad.gml", zone_id="azabal", epsg=25830,
         )
+
+def test_download_rejects_utf16_xml_before_entity_parsing(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    # A byte-level ASCII scan can miss declarations in UTF-16 payloads.
+    payload = '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE x [<!ENTITY e "x">]><FeatureCollection/>'.encode("utf-16")
+    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
+    with pytest.raises(RuntimeError, match="UTF-8 encoding"):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+            tmp_path / "utf16.gml", zone_id="azabal", epsg=25829,
+        )
+
+def test_download_rejects_case_insensitive_spaced_dtd_declaration(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    payload = b'<?xml version="1.0"?><! dOcTyPe x [<! EnTiTy e "x">]><FeatureCollection/>'
+    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
+    with pytest.raises(RuntimeError, match="DTD/entity"):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+            tmp_path / "spaced-dtd.gml", zone_id="azabal", epsg=25829,
+        )
+
+
+def test_download_rejects_invalid_utf8_xml(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    payload = b'<?xml version="1.0" encoding="UTF-8"?><FeatureCollection>\xff</FeatureCollection>'
+    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
+    with pytest.raises(RuntimeError, match="UTF-8 encoding"):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+            tmp_path / "invalid-utf8.gml", zone_id="azabal", epsg=25829,
+        )
+
+
+
+
+def test_projected_bbox_includes_curved_edge_extrema(monkeypatch):
+    class Transformer:
+        @staticmethod
+        def from_crs(source, target, *, always_xy):
+            assert source == "EPSG:4326"
+            assert target == "EPSG:25829"
+            assert always_xy is True
+
+            def transform(longitude, latitude):
+                # Simulate a curved projected parallel whose midpoint extends
+                # beyond the values obtained by transforming only the corners.
+                curve = (0.0005 ** 2 - (longitude + 6.2005) ** 2) * 1_000_000_000
+                return longitude * 100_000, latitude * 100_000 + curve
+
+            return SimpleNamespace(transform=transform)
+
+    monkeypatch.setitem(sys.modules, "pyproj", SimpleNamespace(Transformer=Transformer))
+    projected = download._projected_bbox(
+        BoundingBox(-6.201, 40.2, -6.2, 40.201), 25829
+    )
+
+    # The midpoint of the northern edge is 250 m north of either corner.
+    assert projected[3] == pytest.approx(4_020_350)
+
+
+
+@pytest.mark.parametrize("invalid_coordinate", [float("nan"), float("inf"), float("-inf")])
+def test_projected_bbox_rejects_non_finite_coordinates(monkeypatch, invalid_coordinate):
+    class Transformer:
+        @staticmethod
+        def from_crs(source, target, *, always_xy):
+            return SimpleNamespace(
+                transform=lambda longitude, latitude: (invalid_coordinate, latitude)
+            )
+
+    monkeypatch.setitem(sys.modules, "pyproj", SimpleNamespace(Transformer=Transformer))
+    with pytest.raises(ValueError, match="non-finite"):
+        download._projected_bbox(
+            BoundingBox(-6.201, 40.2, -6.2, 40.201), 25829
+        )
+
+
+def test_download_does_not_overwrite_concurrent_destination(tmp_path, monkeypatch):
+    fake_pyproj(monkeypatch)
+    payload = b"""<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0">
+      <wfs:member><bu:Building xmlns:bu="urn:test"/></wfs:member>
+    </wfs:FeatureCollection>"""
+    monkeypatch.setattr(download.urllib.request, "urlopen", lambda *a, **k: Response(payload))
+    target = tmp_path / "raced.gml"
+    original_open = Path.open
+
+    def race_on_exclusive_create(path, mode="r", *args, **kwargs):
+        if path == target and mode == "xb":
+            with original_open(target, "wb") as concurrent:
+                concurrent.write(b"created by another process")
+        return original_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", race_on_exclusive_create)
+    with pytest.raises(FileExistsError):
+        download.download_catastro_gml(
+            "buildings", BoundingBox(-6.201, 40.201, -6.200, 40.202),
+            target, zone_id="azabal", epsg=25829,
+        )
+
+    assert target.read_bytes() == b"created by another process"
+    assert not (tmp_path / "raced.manifest.json").exists()
+    assert not list(tmp_path.glob(".raced.gml.*.download"))

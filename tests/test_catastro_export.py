@@ -109,3 +109,27 @@ def test_export_refuses_existing_destination_and_manifest(tmp_path, monkeypatch)
     with pytest.raises(FileExistsError):
         export_catastro_geojson(source, destination)
     assert destination.read_text(encoding="utf-8") == "keep"
+
+
+def test_export_does_not_overwrite_concurrent_destination(tmp_path, monkeypatch):
+    source = source_with_manifest(tmp_path)
+    monkeypatch.setitem(
+        sys.modules, "geopandas",
+        SimpleNamespace(read_file=lambda path: FakeFrame()),
+    )
+    destination = tmp_path / "raced.geojson"
+    original_open = Path.open
+
+    def race_on_exclusive_create(path, mode="r", *args, **kwargs):
+        if path == destination and mode == "xb":
+            with original_open(destination, "wb") as concurrent:
+                concurrent.write(b"created by another process")
+        return original_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", race_on_exclusive_create)
+    with pytest.raises(FileExistsError):
+        export_catastro_geojson(source, destination)
+
+    assert destination.read_bytes() == b"created by another process"
+    assert not (tmp_path / "raced.manifest.json").exists()
+    assert not list(tmp_path.glob(".raced.*.export"))

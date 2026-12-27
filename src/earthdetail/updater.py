@@ -126,13 +126,31 @@ def download_and_stage(release: dict[str, Any], timeout: int = 60) -> Path:
         with open(temporary, "rb") as binary:
             if binary.read(2) != b"MZ":
                 raise UpdateError("El archivo descargado no parece ser un ejecutable Windows válido.")
-        os.replace(temporary, destination)
+        # Link creation is atomic and fails if another process has already staged
+        # this version; unlike os.replace(), it never overwrites an existing EXE.
+        try:
+            os.link(temporary, destination)
+        except FileExistsError as exc:
+            raise UpdateError("Esta versión ya está preparada; no se sobrescribirá.") from exc
+        os.unlink(temporary)
+
         state = {"version": version, "executable": str(destination.resolve())}
         state_path = _state_path()
         state_path.parent.mkdir(parents=True, exist_ok=True)
-        state_tmp = state_path.with_suffix(".tmp")
-        state_tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
-        os.replace(state_tmp, state_path)
+        state_fd, state_temporary = tempfile.mkstemp(
+            prefix=".update-state-", suffix=".tmp", dir=state_path.parent
+        )
+        try:
+            with os.fdopen(state_fd, "w", encoding="utf-8") as state_file:
+                json.dump(state, state_file, ensure_ascii=False)
+                state_file.flush()
+                os.fsync(state_file.fileno())
+            os.replace(state_temporary, state_path)
+        finally:
+            try:
+                os.unlink(state_temporary)
+            except FileNotFoundError:
+                pass
         return destination
     except UpdateError:
         raise
