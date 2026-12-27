@@ -6,6 +6,7 @@ not edit OSM or imply that a background map/orthophoto has been downloaded.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from earthdetail.i18n import tr
 from typing import Any
@@ -314,11 +315,21 @@ def _geometry_parts(geometry: dict[str, Any]):
 
 
 def _is_position(value: object) -> bool:
-    return (
+    if not (
         isinstance(value, (list, tuple)) and len(value) >= 2
         and all(isinstance(item, (int, float)) and not isinstance(item, bool)
                 for item in value[:2])
-    )
+    ):
+        return False
+    lon, lat = float(value[0]), float(value[1])
+    if not (math.isfinite(lon) and math.isfinite(lat)):
+        raise ValueError("GeoJSON coordinates must be finite WGS84 longitude/latitude values.")
+    if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+        raise ValueError(
+            "GeoJSON coordinates are outside WGS84 longitude/latitude bounds. "
+            "Reproject the source to EPSG:4326 before loading it."
+        )
+    return True
 
 
 def _positions(value: object) -> list[tuple[float, float]]:
