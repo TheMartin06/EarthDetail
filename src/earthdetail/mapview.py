@@ -166,24 +166,33 @@ class GeoMapView(QGraphicsView):
             self.scene().setSceneRect(0, 0, 900, 520)
             self.scene().addText("Open a GeoJSON file or saved OSM snapshot to view local features.")
             return
-        min_lon = min(p[0] for p in all_points); max_lon = max(p[0] for p in all_points)
         min_lat = min(p[1] for p in all_points); max_lat = max(p[1] for p in all_points)
-        if max_lon - min_lon < 1e-8: max_lon += 0.001
-        if max_lat - min_lat < 1e-8: max_lat += 0.001
+        reference_latitude = (min_lat + max_lat) / 2.0
+        longitude_scale = _longitude_scale(reference_latitude)
+        projected_points = [
+            (lon * longitude_scale, lat) for lon, lat in all_points
+        ]
+        min_x = min(point[0] for point in projected_points)
+        max_x = max(point[0] for point in projected_points)
+        min_y = min(point[1] for point in projected_points)
+        max_y = max(point[1] for point in projected_points)
+        if max_x - min_x < 1e-8: max_x += 0.001
+        if max_y - min_y < 1e-8: max_y += 0.001
         width, height = 1000.0, 650.0
         margin = 30.0
-        sx = (width - 2 * margin) / (max_lon - min_lon)
-        sy = (height - 2 * margin) / (max_lat - min_lat)
+        sx = (width - 2 * margin) / (max_x - min_x)
+        sy = (height - 2 * margin) / (max_y - min_y)
         scale = min(sx, sy)
-        used_w = (max_lon - min_lon) * scale
-        used_h = (max_lat - min_lat) * scale
+        used_w = (max_x - min_x) * scale
+        used_h = (max_y - min_y) * scale
         ox = (width - used_w) / 2
         oy = (height - used_h) / 2
 
         def project(point):
             lon, lat = point
-            return QPointF(ox + (lon - min_lon) * scale,
-                           height - oy - (lat - min_lat) * scale)
+            x = lon * longitude_scale
+            return QPointF(ox + (x - min_x) * scale,
+                           height - oy - (lat - min_y) * scale)
 
         palette = {
             "buildings": ("#f0a35e", 1.5, False),
@@ -246,6 +255,13 @@ class GeoMapView(QGraphicsView):
             if self._wms_layer:
                 self._wms_reference_scale = self.transform().m11()
 
+
+
+def _longitude_scale(latitude: float) -> float:
+    """Approximate local east-west metric scale for a compact WGS84 map extent."""
+    if not isinstance(latitude, (int, float)) or isinstance(latitude, bool) or not math.isfinite(latitude) or not -90 <= latitude <= 90:
+        raise ValueError("Reference latitude must be a finite WGS84 latitude.")
+    return max(1e-12, math.cos(math.radians(latitude)))
 
 def _path_for(points: list[QPointF], geometry: str):
     from PySide6.QtGui import QPainterPath
