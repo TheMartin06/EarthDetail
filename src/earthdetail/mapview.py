@@ -341,8 +341,42 @@ def _positions(value: object) -> list[tuple[float, float]]:
     ]
 
 
+def _validate_geojson_crs(payload: dict[str, Any]) -> None:
+    """Reject legacy GeoJSON CRS declarations that contradict RFC 7946 WGS84."""
+    crs = payload.get("crs")
+    if crs is None:
+        return
+    if not isinstance(crs, dict) or crs.get("type") != "name":
+        raise ValueError(
+            "GeoJSON declares an unsupported coordinate reference system; "
+            "reproject the source to EPSG:4326 before loading it."
+        )
+    properties = crs.get("properties")
+    name = properties.get("name") if isinstance(properties, dict) else None
+    if not isinstance(name, str):
+        raise ValueError(
+            "GeoJSON declares an unsupported coordinate reference system; "
+            "reproject the source to EPSG:4326 before loading it."
+        )
+    normalized = name.strip().upper().replace(" ", "")
+    accepted = {
+        "EPSG:4326",
+        "URN:OGC:DEF:CRS:EPSG::4326",
+        "HTTP://WWW.OPENGIS.NET/DEF/CRS/EPSG/0/4326",
+        "CRS:84",
+        "OGC:CRS84",
+        "URN:OGC:DEF:CRS:OGC:1.3:CRS84",
+    }
+    if normalized not in accepted:
+        raise ValueError(
+            f"GeoJSON CRS '{name}' is not WGS84. "
+            "Reproject the source to EPSG:4326 before loading it."
+        )
+
+
 def geojson_overlay_features(payload: dict[str, Any]) -> list[tuple[str, list[tuple[float, float]]]]:
     """Return independent drawable paths for GeoJSON comparison overlays."""
+    _validate_geojson_crs(payload)
     features: list[tuple[str, list[tuple[float, float]]]] = []
 
     def add(geometry):
