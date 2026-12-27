@@ -394,6 +394,10 @@ def geojson_overlay_features(payload: dict[str, Any]) -> list[tuple[str, list[tu
     return features
 
 def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tuple[float, float]]]]]:
+    if not isinstance(payload, dict) or not isinstance(payload.get("elements"), list):
+        raise ValueError("OSM snapshot must contain an elements array.")
+    if any(not isinstance(item, dict) for item in payload["elements"]):
+        raise ValueError("OSM snapshot elements must be objects.")
     nodes = {}
     for item in payload.get("elements", []):
         if item.get("type") == "node" and "lon" in item and "lat" in item:
@@ -408,6 +412,8 @@ def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tup
         if item.get("type") == "way":
             if isinstance(item.get("geometry"), list):
                 for point in item["geometry"]:
+                    if not isinstance(point, dict):
+                        raise ValueError("OSM way geometry points must be objects.")
                     if "lon" not in point or "lat" not in point:
                         continue
                     position = (point["lon"], point["lat"])
