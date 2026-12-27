@@ -2,6 +2,20 @@
 
 All notable project changes are recorded here. EarthDetail is in early development; releases are development previews, not feature-complete GIS software.
 
+## [Unreleased] — 0.4.0 development
+
+### Reliability and validation
+- Hardened Catastro, Overture and provenance exports against destination overwrites and unsafe temporary-file collisions.
+- Added strict WGS84/GeoJSON and OSM structure validation, including malformed coordinate arrays, CRS declarations, OSM identifiers and node references.
+- Improved multipart geometry rendering so separate lines, polygon rings and geometry members are not joined accidentally.
+- Expanded Windows packaging to include the optional GIS stack and added a frozen-EXE GIS self-test.
+- Improved PNOA WMS zoom refresh behavior with bounded image dimensions and stale-response protection.
+- Corrected local map-view east-west scale for compact areas around the latitude of the displayed extent.
+
+### Validation status
+- Automated Python suite and Windows packaged GIS/startup checks pass on the current integration candidate.
+- Real-data visual alignment and clean-machine Windows acceptance testing remain outstanding; this section is not a release declaration.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added
