@@ -294,3 +294,40 @@ def test_categorized_geojson_loader_rejects_non_object_geometry():
             "properties": {},
             "geometry": ["Point", [-6.3, 40.2]],
         })
+
+
+
+def test_osm_snapshot_rejects_unhashable_node_references():
+    import pytest
+
+    payload = {
+        "elements": [
+            {"type": "way", "id": 1, "tags": {"highway": "residential"}, "nodes": [[1]]},
+        ],
+    }
+    with pytest.raises(ValueError, match="node references must be positive integers"):
+        _osm_features(payload)
+
+
+def test_osm_snapshot_rejects_boolean_node_references():
+    import pytest
+
+    payload = {
+        "elements": [
+            {"type": "way", "id": 1, "tags": {"highway": "residential"}, "nodes": [True]},
+        ],
+    }
+    with pytest.raises(ValueError, match="node references must be positive integers"):
+        _osm_features(payload)
+
+
+def test_osm_snapshot_rejects_invalid_node_ids():
+    import pytest
+
+    payload = {
+        "elements": [
+            {"type": "node", "id": [], "lon": -6.3, "lat": 40.2},
+        ],
+    }
+    with pytest.raises(ValueError, match="node IDs must be positive integers"):
+        _osm_features(payload)
