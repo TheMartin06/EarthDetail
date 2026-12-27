@@ -342,4 +342,4 @@ def test_geojson_rejects_malformed_positions_in_coordinate_arrays():
     }
     with pytest.raises(ValueError, match="coordinate arrays must contain valid WGS84 positions"):
         geojson_overlay_features(payload)
-\n
+
