@@ -163,3 +163,26 @@ def test_osm_snapshot_rejects_coordinates_outside_wgs84():
     }
     with pytest.raises(ValueError, match="outside WGS84"):
         _osm_features(payload)
+
+
+def test_geojson_rejects_legacy_projected_crs_even_when_coordinates_look_like_degrees():
+    import pytest
+
+    payload = {
+        "type": "Point",
+        "coordinates": [-6.3, 40.2],
+        "crs": {"type": "name", "properties": {"name": "EPSG:25830"}},
+    }
+    with pytest.raises(ValueError, match="not WGS84"):
+        geojson_overlay_features(payload)
+
+
+def test_geojson_accepts_explicit_epsg_4326_crs():
+    payload = {
+        "type": "Point",
+        "coordinates": [-6.3, 40.2],
+        "crs": {"type": "name", "properties": {"name": "EPSG:4326"}},
+    }
+    assert geojson_overlay_features(payload) == [
+        ("Point", [(-6.3, 40.2)]),
+    ]
