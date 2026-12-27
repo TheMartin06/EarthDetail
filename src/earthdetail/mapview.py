@@ -252,7 +252,7 @@ def _path_for(points: list[QPointF], geometry: str):
     if not points: return path
     path.moveTo(points[0])
     for point in points[1:]: path.lineTo(point)
-    if geometry in {"Polygon", "MultiPolygon"} and len(points) > 2:
+    if geometry in {"Polygon", "MultiPolygon", "LinearRing"} and len(points) > 2:
         path.closeSubpath()
     return path
 
