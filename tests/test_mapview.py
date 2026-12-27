@@ -14,7 +14,7 @@ def test_geojson_features_are_grouped_by_tags():
     result = _geojson_features(payload)
     assert len(result["buildings"]) == 1
     assert len(result["roads"]) == 1
-    assert result["buildings"][0][0] == "Polygon"
+    assert result["buildings"][0][0] == "LinearRing"
 
 
 def test_osm_snapshot_features_are_grouped():
