@@ -254,3 +254,43 @@ def test_osm_snapshot_rejects_non_array_way_node_references():
         _osm_features({
             "elements": [{"type": "way", "id": 1, "tags": {"highway": "road"}, "nodes": 42}],
         })
+
+
+
+def test_categorized_geojson_loader_rejects_missing_feature_array():
+    import pytest
+
+    with pytest.raises(ValueError, match="features array"):
+        _geojson_features({"type": "FeatureCollection", "features": None})
+
+
+def test_categorized_geojson_loader_rejects_non_feature_collection_members():
+    import pytest
+
+    with pytest.raises(ValueError, match="Feature objects"):
+        _geojson_features({
+            "type": "FeatureCollection",
+            "features": [{"type": "Point", "coordinates": [-6.3, 40.2]}],
+        })
+
+
+def test_categorized_geojson_loader_rejects_non_object_properties():
+    import pytest
+
+    with pytest.raises(ValueError, match="properties must be an object"):
+        _geojson_features({
+            "type": "Feature",
+            "properties": ["building"],
+            "geometry": {"type": "Point", "coordinates": [-6.3, 40.2]},
+        })
+
+
+def test_categorized_geojson_loader_rejects_non_object_geometry():
+    import pytest
+
+    with pytest.raises(ValueError, match="geometry must be an object"):
+        _geojson_features({
+            "type": "Feature",
+            "properties": {},
+            "geometry": ["Point", [-6.3, 40.2]],
+        })
