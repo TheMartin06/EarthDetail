@@ -366,3 +366,26 @@ def test_local_map_projection_rejects_invalid_reference_latitude():
 
     with pytest.raises(ValueError, match="finite WGS84 latitude"):
         _longitude_scale(float("nan"))
+
+
+
+def test_background_image_scale_preserves_native_raster_resolution():
+    import math
+    from earthdetail.mapview import _background_image_scale
+
+    scale_x, scale_y = _background_image_scale(4096, 2560, 900.0, 520.0)
+
+    assert math.isclose(4096 * scale_x, 900.0)
+    assert math.isclose(2560 * scale_y, 520.0)
+    # The renderer applies these scale factors to the native pixmap; it must
+    # not first resize a 4096x2560 image down to the scene dimensions.
+
+
+def test_background_image_scale_rejects_invalid_dimensions():
+    import pytest
+    from earthdetail.mapview import _background_image_scale
+
+    with pytest.raises(ValueError, match="finite and positive"):
+        _background_image_scale(0, 2560, 900.0, 520.0)
+    with pytest.raises(ValueError, match="finite and positive"):
+        _background_image_scale(4096, 2560, float("inf"), 520.0)
