@@ -427,6 +427,7 @@ def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tup
 
 
 def _geojson_features(payload: dict[str, Any]):
+    _validate_geojson_crs(payload)
     result = {key: [] for key in ("buildings", "roads", "water", "other")}
 
     def add_geometry(geometry, props):
