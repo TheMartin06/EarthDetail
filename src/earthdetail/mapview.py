@@ -272,7 +272,12 @@ def _geometry_parts(geometry: dict[str, Any]):
     kind = geometry.get("type")
     coords = geometry.get("coordinates")
     if kind == "GeometryCollection":
-        for child in geometry.get("geometries", []):
+        children = geometry.get("geometries")
+        if not isinstance(children, list):
+            raise ValueError("GeoJSON GeometryCollection must contain a geometries array.")
+        if any(not isinstance(child, dict) for child in children):
+            raise ValueError("GeoJSON GeometryCollection members must be geometry objects.")
+        for child in children:
             yield from _geometry_parts(child)
         return
     if kind == "Point":
@@ -376,6 +381,8 @@ def _validate_geojson_crs(payload: dict[str, Any]) -> None:
 
 def geojson_overlay_features(payload: dict[str, Any]) -> list[tuple[str, list[tuple[float, float]]]]:
     """Return independent drawable paths for GeoJSON comparison overlays."""
+    if not isinstance(payload, dict):
+        raise ValueError("GeoJSON document must be an object.")
     _validate_geojson_crs(payload)
     features: list[tuple[str, list[tuple[float, float]]]] = []
 
@@ -384,9 +391,13 @@ def geojson_overlay_features(payload: dict[str, Any]) -> list[tuple[str, list[tu
             features.extend(_geometry_parts(geometry))
 
     if payload.get("type") == "FeatureCollection":
-        for feature in payload.get("features", []):
-            if isinstance(feature, dict):
-                add(feature.get("geometry"))
+        features = payload.get("features")
+        if not isinstance(features, list):
+            raise ValueError("GeoJSON FeatureCollection must contain a features array.")
+        if any(not isinstance(feature, dict) for feature in features):
+            raise ValueError("GeoJSON FeatureCollection members must be feature objects.")
+        for feature in features:
+            add(feature.get("geometry"))
     elif payload.get("type") == "Feature":
         add(payload.get("geometry"))
     else:
@@ -407,7 +418,11 @@ def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tup
             nodes[item.get("id")] = (float(item["lon"]), float(item["lat"]))
     result = {key: [] for key in ("buildings", "roads", "water", "other")}
     for item in payload.get("elements", []):
-        tags = item.get("tags") or {}
+        tags = item.get("tags")
+        if tags is None:
+            tags = {}
+        if not isinstance(tags, dict):
+            raise ValueError("OSM element tags must be an object.")
         coords = []
         if item.get("type") == "way":
             if isinstance(item.get("geometry"), list):
@@ -421,7 +436,10 @@ def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tup
                         raise ValueError("OSM way coordinates must be valid WGS84 longitude/latitude values.")
                     coords.append((float(point["lon"]), float(point["lat"])))
             else:
-                coords = [nodes[n] for n in item.get("nodes", []) if n in nodes]
+                node_refs = item.get("nodes", [])
+                if not isinstance(node_refs, list):
+                    raise ValueError("OSM way nodes must be an array.")
+                coords = [nodes[n] for n in node_refs if n in nodes]
         elif item.get("type") == "node" and item.get("id") in nodes:
             coords = [nodes[item["id"]]]
         if not coords: continue
