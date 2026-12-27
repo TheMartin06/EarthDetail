@@ -451,19 +451,31 @@ def _osm_features(payload: dict[str, Any]) -> dict[str, list[tuple[str, list[tup
 
 
 def _geojson_features(payload: dict[str, Any]):
+    if not isinstance(payload, dict):
+        raise ValueError("GeoJSON document must be an object.")
     _validate_geojson_crs(payload)
     result = {key: [] for key in ("buildings", "roads", "water", "other")}
 
     def add_geometry(geometry, props):
+        if not isinstance(props, dict):
+            raise ValueError("GeoJSON feature properties must be an object or null.")
         category = _classify(props)
+        if geometry is not None and not isinstance(geometry, dict):
+            raise ValueError("GeoJSON feature geometry must be an object or null.")
         result[category].extend(_geometry_parts(geometry))
 
     if payload.get("type") == "FeatureCollection":
-        for feature in payload.get("features", []):
-            if isinstance(feature, dict):
-                add_geometry(feature.get("geometry"), feature.get("properties") or {})
+        collection_features = payload.get("features")
+        if not isinstance(collection_features, list):
+            raise ValueError("GeoJSON FeatureCollection must contain a features array.")
+        for feature in collection_features:
+            if not isinstance(feature, dict) or feature.get("type") != "Feature":
+                raise ValueError("GeoJSON FeatureCollection members must be Feature objects.")
+            properties = feature.get("properties")
+            add_geometry(feature.get("geometry"), {} if properties is None else properties)
     elif payload.get("type") == "Feature":
-        add_geometry(payload.get("geometry"), payload.get("properties") or {})
+        properties = payload.get("properties")
+        add_geometry(payload.get("geometry"), {} if properties is None else properties)
     else:
         add_geometry(payload, {})
     return result
