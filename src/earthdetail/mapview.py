@@ -391,12 +391,12 @@ def geojson_overlay_features(payload: dict[str, Any]) -> list[tuple[str, list[tu
             features.extend(_geometry_parts(geometry))
 
     if payload.get("type") == "FeatureCollection":
-        features = payload.get("features")
-        if not isinstance(features, list):
+        collection_features = payload.get("features")
+        if not isinstance(collection_features, list):
             raise ValueError("GeoJSON FeatureCollection must contain a features array.")
-        if any(not isinstance(feature, dict) for feature in features):
+        if any(not isinstance(feature, dict) for feature in collection_features):
             raise ValueError("GeoJSON FeatureCollection members must be feature objects.")
-        for feature in features:
+        for feature in collection_features:
             add(feature.get("geometry"))
     elif payload.get("type") == "Feature":
         add(payload.get("geometry"))
