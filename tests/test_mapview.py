@@ -219,3 +219,38 @@ def test_osm_snapshot_rejects_non_object_way_geometry_points():
     }
     with pytest.raises(ValueError, match="geometry points must be objects"):
         _osm_features(payload)
+
+
+def test_geojson_rejects_malformed_geometry_collection_members():
+    import pytest
+
+    with pytest.raises(ValueError, match="GeometryCollection members"):
+        geojson_overlay_features({
+            "type": "GeometryCollection",
+            "geometries": [{"type": "Point", "coordinates": [1, 2]}, None],
+        })
+
+
+def test_geojson_rejects_missing_feature_collection_array():
+    import pytest
+
+    with pytest.raises(ValueError, match="features array"):
+        geojson_overlay_features({"type": "FeatureCollection", "features": {}})
+
+
+def test_osm_snapshot_rejects_non_object_tags():
+    import pytest
+
+    with pytest.raises(ValueError, match="tags must be an object"):
+        _osm_features({
+            "elements": [{"type": "way", "id": 1, "tags": ["highway"], "nodes": []}],
+        })
+
+
+def test_osm_snapshot_rejects_non_array_way_node_references():
+    import pytest
+
+    with pytest.raises(ValueError, match="way nodes must be an array"):
+        _osm_features({
+            "elements": [{"type": "way", "id": 1, "tags": {"highway": "road"}, "nodes": 42}],
+        })
