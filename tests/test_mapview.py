@@ -127,3 +127,26 @@ def test_geojson_polygon_hole_rings_are_not_joined_to_outer_ring():
         ("LinearRing", [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 0.0)]),
         ("LinearRing", [(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 1.0)]),
     ]
+
+
+
+def test_geojson_rejects_projected_coordinates_outside_wgs84():
+    import pytest
+
+    payload = {
+        "type": "Point",
+        "coordinates": [500000, 4450000],
+    }
+    with pytest.raises(ValueError, match="outside WGS84"):
+        geojson_overlay_features(payload)
+
+
+def test_geojson_rejects_non_finite_coordinates():
+    import pytest
+
+    payload = {
+        "type": "LineString",
+        "coordinates": [[-6.3, 40.2], [float("nan"), 40.3]],
+    }
+    with pytest.raises(ValueError, match="finite WGS84"):
+        geojson_overlay_features(payload)
