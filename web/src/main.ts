@@ -210,7 +210,10 @@ async function analyzeCurrentLayer(): Promise<void> {
   await refreshJobs();
   if (result.status === "completed" && result.result) {
     const summary = Object.entries(result.result.geometryTypes).map(([type, value]) => `${type}: ${value}`).join(", ");
-    const metrics = result.result.metrics;\n    const area = (metrics.areaSquareMeters / 10000).toLocaleString("es-ES", { maximumFractionDigits: 2 });\n    const length = metrics.lengthMeters.toLocaleString("es-ES", { maximumFractionDigits: 1 });\n    notify(`Análisis: ${result.result.featureCount} entidades · ${area} ha · ${length} m lineales · ${metrics.vertexCount} vértices. ${summary}`);
+    const metrics = result.result.metrics;
+    const area = (metrics.areaSquareMeters / 10000).toLocaleString("es-ES", { maximumFractionDigits: 2 });
+    const length = metrics.lengthMeters.toLocaleString("es-ES", { maximumFractionDigits: 1 });
+    notify(`Análisis: ${result.result.featureCount} entidades · ${area} ha · ${length} m lineales · ${metrics.vertexCount} vértices. ${summary}`);
   } else if (result.status === "failed") notify(result.error ?? "El análisis ha fallado.");
   else if (result.status === "cancelled") notify("Análisis cancelado.");
 }
