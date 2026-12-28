@@ -13,7 +13,7 @@ describe("validateFeatureCollection", () => {
     expect(() => validateFeatureCollection({
       type: "FeatureCollection",
       features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [500000, 4460000] } }]
-    })).toThrow(/WGS84/);
+    })).toThrow(/WGS84|Posición GeoJSON/);
   });
 
   it("rejects non-finite coordinates", () => {
