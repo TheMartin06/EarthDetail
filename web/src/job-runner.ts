@@ -25,6 +25,7 @@ export class LocalJobRunner {
     let current = transitionJob(queuedJob, "running");
     try {
       await saveJob(current);
+      if (controller.signal.aborted) throw new DOMException("Job cancelled.", "AbortError");
       const result = await executor(current.input, {
         signal: controller.signal,
         reportProgress: async (progress, stage) => {
