@@ -23,7 +23,7 @@ export interface FeatureComparison {
 }
 
 interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
-interface Summary { bounds: Bounds; centroid: [number, number]; area: number }
+interface Summary { bounds: Bounds; centroid: [number, number]; area: number }\ninterface MeterBounds { minX: number; minY: number; maxX: number; maxY: number }\ninterface IndexedSummary { index: number; summary: Summary; bounds: MeterBounds }
 
 const EARTH_RADIUS = 6_371_008.8;
 const radians = (value: number) => value * Math.PI / 180;
