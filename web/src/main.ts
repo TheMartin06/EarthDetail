@@ -291,6 +291,8 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
                 <input id="compare-distance" class="input-control" type="number" min="0" max="500" step="1" value="12" />
               </div>
             </div>
+            <label class="checkbox-row"><input id="compare-exact-iou" type="checkbox" checked /> IoU exacto de polígonos 2D (cóncavos y patios)</label>
+            <label class="checkbox-row"><input id="compare-semantic-match" type="checkbox" /> Exigir misma categoría semántica (OSM/Catastro/Overture)</label>
             <button id="compare-button" class="button button-primary full">Comparar capas seleccionadas</button>
             <div id="comparison-summary" class="info-box hint">Selecciona dos capas vectoriales para detectar coincidencias y discrepancias.</div>
             <button id="queue-discrepancies-button" class="button button-secondary full" disabled>Enviar discrepancias a Revisión</button>
@@ -718,6 +720,8 @@ async function runComparison(): Promise<void> {
 
   const minOverlap = Number(document.querySelector<HTMLInputElement>("#compare-overlap")!.value);
   const maxDist = Number(document.querySelector<HTMLInputElement>("#compare-distance")!.value);
+  const useExactPolygonIoU = document.querySelector<HTMLInputElement>("#compare-exact-iou")!.checked;
+  const requireSameSemanticCategory = document.querySelector<HTMLInputElement>("#compare-semantic-match")!.checked;
 
   activeComparisonWorker?.terminate();
   activeComparisonWorker = null;
@@ -759,7 +763,12 @@ async function runComparison(): Promise<void> {
           id,
           source: sourceLayer.data,
           target: targetLayer.data,
-          options: { minimumBoundsOverlap: minOverlap, maximumCentroidDistanceMeters: maxDist }
+          options: {
+            minimumBoundsOverlap: minOverlap,
+            maximumCentroidDistanceMeters: maxDist,
+            useExactPolygonIoU,
+            requireSameSemanticCategory
+          }
         });
       });
     });

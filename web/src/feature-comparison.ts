@@ -1,15 +1,20 @@
+import { normalizeSemanticCategory, type SemanticCategory } from "./core/semantic-normalize";
 import { EARTH_RADIUS_METERS, measureGeometry, toRadians } from "./geometry-metrics";
+import { computeExactPolygonIoU } from "./polygon-iou";
 
 export interface ComparisonOptions {
   minimumBoundsOverlap?: number;
   maximumCentroidDistanceMeters?: number;
   minimumAreaRatio?: number;
+  requireSameSemanticCategory?: boolean;
+  useExactPolygonIoU?: boolean;
 }
 
 export interface FeatureMatch {
   sourceIndex: number;
   targetIndex: number;
   boundsOverlap: number;
+  polygonIoU?: number;
   centroidDistanceMeters: number;
   areaRatio: number;
   confidence: "high" | "review";
@@ -30,6 +35,7 @@ interface Summary {
   area: number;
   length: number;
   dimension: GeometryDimension;
+  semanticCategory: SemanticCategory;
 }
 interface MeterBounds { minX: number; minY: number; maxX: number; maxY: number }
 interface IndexedSummary { index: number; summary: Summary; bounds: MeterBounds }
@@ -117,7 +123,8 @@ function summarize(feature: GeoJSON.Feature): Summary | null {
     centroid: [sumX / count, sumY / count],
     area: metrics.areaSquareMeters,
     length: metrics.lengthMeters,
-    dimension: geometryDimension(feature.geometry)
+    dimension: geometryDimension(feature.geometry),
+    semanticCategory: normalizeSemanticCategory(feature.properties)
   };
 }
 
@@ -169,6 +176,8 @@ export function compareFeatureCollections(
   const minOverlap = options.minimumBoundsOverlap ?? 0.35;
   const maxDistance = options.maximumCentroidDistanceMeters ?? 12;
   const minAreaRatio = options.minimumAreaRatio ?? 0.35;
+  const requireSameSemantic = options.requireSameSemanticCategory ?? false;
+  const useExactPolygonIoU = options.useExactPolygonIoU ?? true;
   if (!Number.isFinite(minOverlap) || minOverlap < 0 || minOverlap > 1 ||
       !Number.isFinite(maxDistance) || maxDistance < 0 ||
       !Number.isFinite(minAreaRatio) || minAreaRatio < 0 || minAreaRatio > 1) {
@@ -210,12 +219,22 @@ export function compareFeatureCollections(
           indexed.bounds.minY > leftBounds.maxY + maxDistance ||
           indexed.bounds.maxY < leftBounds.minY - maxDistance) continue;
 
+      if (
+        requireSameSemantic &&
+        left.semanticCategory !== "unclassified" &&
+        right.semanticCategory !== "unclassified" &&
+        left.semanticCategory !== right.semanticCategory
+      ) {
+        continue;
+      }
+
       const distance = centroidDistance(left.centroid, right.centroid, referenceLatitude);
       const distanceScore = maxDistance > 0
         ? Math.max(0, 1 - distance / maxDistance)
         : (distance === 0 ? 1 : 0);
 
       let overlap = boundsOverlap(leftBounds, indexed.bounds);
+      let polygonIoU: number | undefined;
       let ratio = 0;
       let plausible = false;
       let score = 0;
@@ -236,12 +255,25 @@ export function compareFeatureCollections(
         score = overlap * 0.45 + distanceScore * 0.4 + ratio * 0.15;
         confidence = distance <= maxDistance / 2 && ratio >= 0.75 ? "high" : "review";
       } else if (left.dimension === 2 && right.dimension === 2) {
-        // Polygon-to-polygon comparison without distorting small polygons (< 1 m²).
+        // Polygon-to-polygon comparison with exact 2D IoU (concave & courtyard polygons).
+        if (useExactPolygonIoU) {
+          if (overlap === 0) {
+            polygonIoU = 0;
+          } else {
+            const exact = computeExactPolygonIoU(
+              source.features[sourceIndex].geometry,
+              target.features[indexed.index].geometry,
+              referenceLatitude
+            );
+            if (exact !== null) polygonIoU = exact;
+          }
+        }
+        const effectiveOverlap = polygonIoU ?? overlap;
         const maxArea = Math.max(left.area, right.area);
         ratio = maxArea > 0 ? Math.min(left.area, right.area) / maxArea : 0;
-        plausible = overlap >= minOverlap || (distance <= maxDistance && ratio >= minAreaRatio);
-        score = overlap * 0.65 + distanceScore * 0.25 + ratio * 0.1;
-        confidence = overlap >= 0.75 && distance <= maxDistance / 2 && ratio >= 0.75 ? "high" : "review";
+        plausible = effectiveOverlap >= minOverlap || (distance <= maxDistance && ratio >= minAreaRatio);
+        score = effectiveOverlap * 0.65 + distanceScore * 0.25 + ratio * 0.1;
+        confidence = effectiveOverlap >= 0.75 && distance <= maxDistance / 2 && ratio >= 0.75 ? "high" : "review";
       } else {
         // Mixed-dimension features (e.g. Point vs Polygon) are not auto-matched.
         continue;
@@ -252,6 +284,7 @@ export function compareFeatureCollections(
         sourceIndex,
         targetIndex: indexed.index,
         boundsOverlap: overlap,
+        ...(polygonIoU !== undefined ? { polygonIoU } : {}),
         centroidDistanceMeters: distance,
         areaRatio: ratio,
         confidence,

@@ -98,4 +98,60 @@ describe("compareFeatureCollections", () => {
   it("rejects invalid comparison thresholds", () => {
     expect(() => compareFeatureCollections(collection(), collection(), { minimumBoundsOverlap: 2 })).toThrow(/umbrales/);
   });
+
+  it("uses exact polygonIoU to prevent false matches inside concave notches", () => {
+    const x = -6.3, y = 40.3, s = 0.0004;
+    const lBuilding: GeoJSON.Feature = {
+      type: "Feature",
+      properties: { building: "yes" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[[x, y], [x + s, y], [x + s, y + s * 0.3], [x + s * 0.3, y + s * 0.3], [x + s * 0.3, y + s], [x, y + s], [x, y]]]
+      }
+    };
+    const notchBuilding: GeoJSON.Feature = {
+      type: "Feature",
+      properties: { building: "yes" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[[x + s * 0.45, y + s * 0.45], [x + s, y + s * 0.45], [x + s, y + s], [x + s * 0.45, y + s], [x + s * 0.45, y + s * 0.45]]]
+      }
+    };
+    const result = compareFeatureCollections(collection(lBuilding), collection(notchBuilding), {
+      minimumBoundsOverlap: 0.25,
+      maximumCentroidDistanceMeters: 5,
+      useExactPolygonIoU: true
+    });
+    expect(result.matches).toHaveLength(0);
+    expect(result.sourceOnly).toEqual([0]);
+    expect(result.targetOnly).toEqual([0]);
+  });
+
+  it("reports polygonIoU and enforces semantic category matching when enabled", () => {
+    const osmBuilding: GeoJSON.Feature = {
+      ...square(-6.3, 40.3),
+      properties: { building: "yes" }
+    };
+    const catastroBuilding: GeoJSON.Feature = {
+      ...square(-6.300003, 40.300003),
+      properties: { currentUse: "1_residential", localId: "ES.SDGC.BU.123" }
+    };
+    const catastroParcel: GeoJSON.Feature = {
+      ...square(-6.300003, 40.300003),
+      properties: { nationalCadastralReference: "1234567AB1234C", localId: "ES.SDGC.CP.123" }
+    };
+
+    const sameCategory = compareFeatureCollections(collection(osmBuilding), collection(catastroBuilding), {
+      requireSameSemanticCategory: true
+    });
+    expect(sameCategory.matches).toHaveLength(1);
+    expect(sameCategory.matches[0].polygonIoU).toBeGreaterThan(0.85);
+
+    const diffCategory = compareFeatureCollections(collection(osmBuilding), collection(catastroParcel), {
+      requireSameSemanticCategory: true
+    });
+    expect(diffCategory.matches).toHaveLength(0);
+    expect(diffCategory.sourceOnly).toEqual([0]);
+    expect(diffCategory.targetOnly).toEqual([0]);
+  });
 });
