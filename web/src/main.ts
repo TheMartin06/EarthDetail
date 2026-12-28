@@ -167,6 +167,7 @@ async function analyzeCurrentLayer(): Promise<void> {
         counts[type] = (counts[type] ?? 0) + 1;
       }
       await context.reportProgress(Math.round(end / Math.max(features.length, 1) * 100), `Analizando entidades ${end}/${features.length}`);
+      await refreshJobs();
       await new Promise<void>(resolve => window.setTimeout(resolve, 0));
     }
     return { featureCount: features.length, geometryTypes: counts };
