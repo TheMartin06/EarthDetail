@@ -1,0 +1,160 @@
+{
+  "description": "Shared GeoJSON RFC 7946 & WGS84 conformance fixtures verified across Python and TypeScript runtimes.",
+  "valid": [
+    {
+      "id": "valid-point",
+      "payload": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "id": "pt-1",
+            "properties": { "name": "Azabal" },
+            "geometry": { "type": "Point", "coordinates": [-6.3001, 40.2974] }
+          }
+        ]
+      }
+    },
+    {
+      "id": "valid-polygon-with-hole",
+      "payload": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "id": "poly-1",
+            "properties": { "building": "yes" },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [[-6.301, 40.297], [-6.300, 40.297], [-6.300, 40.298], [-6.301, 40.298], [-6.301, 40.297]],
+                [[-6.3007, 40.2973], [-6.3003, 40.2973], [-6.3003, 40.2977], [-6.3007, 40.2977], [-6.3007, 40.2973]]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "valid-multipart-and-collection",
+      "payload": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "id": "mp-1",
+            "properties": { "highway": "track" },
+            "geometry": {
+              "type": "MultiLineString",
+              "coordinates": [
+                [[-6.302, 40.297], [-6.301, 40.298]],
+                [[-6.301, 40.298], [-6.300, 40.299]]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "id": "gc-1",
+            "properties": { "class": "mixed" },
+            "geometry": {
+              "type": "GeometryCollection",
+              "geometries": [
+                { "type": "Point", "coordinates": [-6.3005, 40.2975, 420.5] },
+                { "type": "LineString", "coordinates": [[-6.3005, 40.2975], [-6.3002, 40.2976]] }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "id": "invalid-projected-coords-utm",
+      "payload": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "id": "utm-1",
+            "properties": {},
+            "geometry": { "type": "Point", "coordinates": [729500.0, 4464000.0] }
+          }
+        ]
+      }
+    },
+    {
+      "id": "invalid-unclosed-polygon-ring",
+      "payload": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "id": "open-ring",
+            "properties": {},
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [[[-6.301, 40.297], [-6.300, 40.297], [-6.300, 40.298], [-6.301, 40.298]]]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "invalid-single-vertex-linestring",
+      "payload": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "id": "short-line",
+            "properties": {},
+            "geometry": { "type": "LineString", "coordinates": [[-6.301, 40.297]] }
+          }
+        ]
+      }
+    },
+    {
+      "id": "invalid-unknown-geometry-type",
+      "payload": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "id": "bad-type",
+            "properties": {},
+            "geometry": { "type": "Triangle", "coordinates": [[-6.3, 40.2], [-6.2, 40.2], [-6.2, 40.3]] }
+          }
+        ]
+      }
+    },
+    {
+      "id": "invalid-wrong-nesting-point",
+      "payload": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "id": "nested-point",
+            "properties": {},
+            "geometry": { "type": "Point", "coordinates": [[-6.3, 40.2]] }
+          }
+        ]
+      }
+    },
+    {
+      "id": "invalid-properties-array",
+      "payload": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "id": "bad-props",
+            "properties": ["not", "an", "object"],
+            "geometry": { "type": "Point", "coordinates": [-6.3, 40.2] }
+          }
+        ]
+      }
+    }
+  ]
+}
