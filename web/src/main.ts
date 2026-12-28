@@ -111,7 +111,7 @@ let currentData = sample;
 let comparisonData: GeoJSON.FeatureCollection | null = null;
 let comparisonOverlay: L.LayerGroup | null = null;
 let comparisonSequence = 0;
-let latestComparison: FeatureComparison | null = null;
+let latestComparison: FeatureComparison | null = null;\nlet latestComparisonSource: GeoJSON.FeatureCollection | null = null;\nlet latestComparisonTarget: GeoJSON.FeatureCollection | null = null;
 let geoLayer = L.geoJSON(sample, { style: { color: "#55d6a0", weight: 2, fillColor: "#55d6a0", fillOpacity: 0.25 } }).addTo(map);
 const toast = document.querySelector<HTMLDivElement>("#toast")!;
 const count = document.querySelector<HTMLSpanElement>("#feature-count")!;
