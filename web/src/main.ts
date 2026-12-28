@@ -111,7 +111,9 @@ let currentData = sample;
 let comparisonData: GeoJSON.FeatureCollection | null = null;
 let comparisonOverlay: L.LayerGroup | null = null;
 let comparisonSequence = 0;
-let latestComparison: FeatureComparison | null = null;\nlet latestComparisonSource: GeoJSON.FeatureCollection | null = null;\nlet latestComparisonTarget: GeoJSON.FeatureCollection | null = null;
+let latestComparison: FeatureComparison | null = null;
+let latestComparisonSource: GeoJSON.FeatureCollection | null = null;
+let latestComparisonTarget: GeoJSON.FeatureCollection | null = null;
 let geoLayer = L.geoJSON(sample, { style: { color: "#55d6a0", weight: 2, fillColor: "#55d6a0", fillOpacity: 0.25 } }).addTo(map);
 const toast = document.querySelector<HTMLDivElement>("#toast")!;
 const count = document.querySelector<HTMLSpanElement>("#feature-count")!;
@@ -320,7 +322,8 @@ document.querySelector<HTMLInputElement>("#compare-file-input")!.addEventListene
   }
 });
 document.querySelector<HTMLButtonElement>("#compare-button")!.addEventListener("click", () => { void runComparison(); });
-document.querySelector<HTMLButtonElement>("#clear-comparison-button")!.addEventListener("click", clearComparison);\ndocument.querySelector<HTMLButtonElement>("#export-comparison-button")!.addEventListener("click", exportComparison);
+document.querySelector<HTMLButtonElement>("#clear-comparison-button")!.addEventListener("click", clearComparison);
+document.querySelector<HTMLButtonElement>("#export-comparison-button")!.addEventListener("click", exportComparison);
 
 document.querySelector<HTMLButtonElement>("#import-button")!.addEventListener("click", () => {
   document.querySelector<HTMLInputElement>("#file-input")!.click();
