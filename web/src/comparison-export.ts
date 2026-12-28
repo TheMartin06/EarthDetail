@@ -13,6 +13,7 @@ export function buildDiscrepancyCollection(
   options: ComparisonExportOptions = {}
 ): GeoJSON.FeatureCollection {
   const generatedAt = options.generatedAt ?? new Date().toISOString();
+  const sourceOnlySet = new Set(comparison.sourceOnly);
   const features: GeoJSON.Feature[] = [];
 
   for (const index of comparison.sourceOnly) {
@@ -51,7 +52,7 @@ export function buildDiscrepancyCollection(
 
   for (const index of comparison.ambiguousSource) {
     const feature = source.features[index];
-    if (!feature || comparison.sourceOnly.includes(index)) continue;
+    if (!feature || sourceOnlySet.has(index)) continue;
     features.push({
       ...feature,
       properties: {

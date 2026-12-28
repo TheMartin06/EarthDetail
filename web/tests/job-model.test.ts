@@ -28,9 +28,22 @@ describe("local processing job model", () => {
     });
   });
 
-  it("recovers interrupted jobs to the queue", () => {
-    const running = transitionJob(createJob("job-1", "photogrammetry", {}), "running");
-    expect(recoverInterruptedJob(running)).toMatchObject({ status: "queued", stage: "Pendiente de reanudar" });
+  it("resets progress and clears stale error when re-queuing a failed job", () => {
+    const running = updateJobProgress(transitionJob(createJob("job-1", "analysis", {}), "running"), 70, "Mitad");
+    const failed = transitionJob(running, "failed", Date.now(), undefined, "Error temporal");
+    const requeued = transitionJob(failed, "queued");
+    expect(requeued.progress).toBe(0);
+    expect(requeued.error).toBeUndefined();
+    const restarted = transitionJob(requeued, "running");
+    expect(updateJobProgress(restarted, 10, "Reintento").progress).toBe(10);
+  });
+
+  it("recovers interrupted jobs to the queue with progress reset for safe resume", () => {
+    const running = updateJobProgress(transitionJob(createJob("job-1", "photogrammetry", {}), "running"), 55, "Extrayendo");
+    const recovered = recoverInterruptedJob(running);
+    expect(recovered).toMatchObject({ status: "queued", progress: 0, stage: "Pendiente de reanudar" });
+    const resumed = transitionJob(recovered, "running");
+    expect(updateJobProgress(resumed, 10, "Reanudado").progress).toBe(10);
   });
 
   it("does not alter completed jobs during recovery", () => {

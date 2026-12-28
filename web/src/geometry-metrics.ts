@@ -1,4 +1,5 @@
-const EARTH_RADIUS_METERS = 6_371_008.8;
+export const EARTH_RADIUS_METERS = 6_371_008.8;
+const MAX_GEOMETRY_DEPTH = 32;
 
 export interface GeometryMetrics {
   lengthMeters: number;
@@ -8,15 +9,15 @@ export interface GeometryMetrics {
 
 type Position = GeoJSON.Position;
 
-function radians(degrees: number): number {
+export function toRadians(degrees: number): number {
   return degrees * Math.PI / 180;
 }
 
 function haversineDistance(a: Position, b: Position): number {
-  const lat1 = radians(a[1]);
-  const lat2 = radians(b[1]);
+  const lat1 = toRadians(a[1]);
+  const lat2 = toRadians(b[1]);
   const deltaLat = lat2 - lat1;
-  const deltaLon = radians(b[0] - a[0]);
+  const deltaLon = toRadians(b[0] - a[0]);
   const h = Math.sin(deltaLat / 2) ** 2 +
     Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLon / 2) ** 2;
   return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)));
@@ -34,8 +35,8 @@ function sphericalRingArea(ring: Position[]): number {
   for (let i = 0; i < ring.length - 1; i++) {
     const current = ring[i];
     const next = ring[i + 1];
-    sum += radians(next[0] - current[0]) *
-      (2 + Math.sin(radians(current[1])) + Math.sin(radians(next[1])));
+    sum += toRadians(next[0] - current[0]) *
+      (2 + Math.sin(toRadians(current[1])) + Math.sin(toRadians(next[1])));
   }
   return Math.abs(sum * EARTH_RADIUS_METERS * EARTH_RADIUS_METERS / 2);
 }
@@ -58,8 +59,8 @@ function add(a: GeometryMetrics, b: GeometryMetrics): GeometryMetrics {
 
 const EMPTY: GeometryMetrics = { lengthMeters: 0, areaSquareMeters: 0, vertexCount: 0 };
 
-export function measureGeometry(geometry: GeoJSON.Geometry | null): GeometryMetrics {
-  if (!geometry) return { ...EMPTY };
+function measureGeometryAtDepth(geometry: GeoJSON.Geometry | null, depth: number): GeometryMetrics {
+  if (!geometry || depth > MAX_GEOMETRY_DEPTH) return { ...EMPTY };
   switch (geometry.type) {
     case "Point":
       return { ...EMPTY, vertexCount: 1 };
@@ -79,10 +80,16 @@ export function measureGeometry(geometry: GeoJSON.Geometry | null): GeometryMetr
       };
     }
     case "MultiPolygon":
-      return geometry.coordinates.reduce((total, polygon) => add(total, measureGeometry({
+      return geometry.coordinates.reduce((total, polygon) => add(total, measureGeometryAtDepth({
         type: "Polygon", coordinates: polygon
-      })), { ...EMPTY });
+      }, depth + 1)), { ...EMPTY });
     case "GeometryCollection":
-      return geometry.geometries.reduce((total, child) => add(total, measureGeometry(child)), { ...EMPTY });
+      return geometry.geometries.reduce((total, child) => add(total, measureGeometryAtDepth(child, depth + 1)), { ...EMPTY });
+    default:
+      return { ...EMPTY };
   }
+}
+
+export function measureGeometry(geometry: GeoJSON.Geometry | null): GeometryMetrics {
+  return measureGeometryAtDepth(geometry, 0);
 }

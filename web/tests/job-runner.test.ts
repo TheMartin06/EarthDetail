@@ -47,4 +47,15 @@ describe("LocalJobRunner", () => {
     expect(result.status).toBe("completed");
     expect(persist).toHaveBeenCalledTimes(3);
   });
+
+  it("returns failed job cleanly even when persistence throws", async () => {
+    const persist = vi.fn(async () => {
+      throw new Error("QuotaExceededError");
+    });
+    const runner = new LocalJobRunner(persist);
+    const result = await runner.run(createJob("job-4", "test", {}), async () => ({ ok: true }));
+    expect(result.status).toBe("failed");
+    expect(result.error).toContain("QuotaExceededError");
+    expect(runner.isRunning("job-4")).toBe(false);
+  });
 });

@@ -48,19 +48,49 @@ export function transitionJob<TInput, TResult>(
   if (!allowed[job.status].includes(status)) {
     throw new Error(`Invalid job transition: ${job.status} -> ${status}.`);
   }
-  return {
-    ...job,
+
+  // Re-queuing a failed/cancelled job resets progress and clears stale error/result.
+  const base: ProcessingJob<TInput, TResult> = {
+    id: job.id,
+    kind: job.kind,
     status,
-    progress: status === "completed" ? 100 : job.progress,
-    stage: status === "completed" ? "Completado" : status === "failed" ? "Error" : status === "cancelled" ? "Cancelado" : status === "queued" ? "En cola" : "Procesando",
-    ...(result === undefined ? {} : { result }),
-    ...(error === undefined ? {} : { error }),
+    progress: status === "completed" ? 100 : status === "queued" ? 0 : job.progress,
+    stage: status === "completed"
+      ? "Completado"
+      : status === "failed"
+        ? "Error"
+        : status === "cancelled"
+          ? "Cancelado"
+          : status === "queued"
+            ? "En cola"
+            : "Procesando",
+    input: job.input,
+    createdAt: job.createdAt,
     updatedAt: now
   };
+
+  if (status !== "queued") {
+    const resolvedResult = result !== undefined ? result : job.result;
+    if (resolvedResult !== undefined) base.result = resolvedResult;
+    const resolvedError = error !== undefined ? error : job.error;
+    if (resolvedError !== undefined) base.error = resolvedError;
+  }
+
+  return base;
 }
 
 /** Jobs interrupted by a closed tab are safely returned to the queue on next startup. */
 export function recoverInterruptedJob<TInput, TResult>(job: ProcessingJob<TInput, TResult>, now = Date.now()): ProcessingJob<TInput, TResult> {
   if (job.status !== "running") return job;
-  return { ...job, status: "queued", stage: "Pendiente de reanudar", updatedAt: now };
+  const recovered: ProcessingJob<TInput, TResult> = {
+    id: job.id,
+    kind: job.kind,
+    status: "queued",
+    progress: 0,
+    stage: "Pendiente de reanudar",
+    input: job.input,
+    createdAt: job.createdAt,
+    updatedAt: now
+  };
+  return recovered;
 }

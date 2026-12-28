@@ -31,10 +31,15 @@ describe("validateFeatureCollection", () => {
     })).toThrow(/EPSG:4326/);
   });
 
-  it("accepts an explicit CRS84 declaration", () => {
+  it("accepts an explicit CRS84 declaration and null CRS", () => {
     expect(validateFeatureCollection({
       type: "FeatureCollection",
       crs: { type: "name", properties: { name: "CRS:84" } },
+      features: []
+    }).features).toHaveLength(0);
+    expect(validateFeatureCollection({
+      type: "FeatureCollection",
+      crs: null,
       features: []
     }).features).toHaveLength(0);
   });
@@ -53,4 +58,50 @@ describe("validateFeatureCollection", () => {
     })).toThrow(/Coordenadas GeoJSON/);
   });
 
+  it("rejects unknown geometry types", () => {
+    expect(() => validateFeatureCollection({
+      type: "FeatureCollection",
+      features: [{ type: "Feature", properties: {}, geometry: { type: "Circle", coordinates: [-6.3, 40.2] } }]
+    })).toThrow(/Tipo de geometría no compatible/);
+  });
+
+  it("rejects wrong coordinate nesting depth per geometry type", () => {
+    expect(() => validateFeatureCollection({
+      type: "FeatureCollection",
+      features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [[-6.3, 40.2]] } }]
+    })).toThrow(/Posición GeoJSON/);
+    expect(() => validateFeatureCollection({
+      type: "FeatureCollection",
+      features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [-6.3, 40.2] } }]
+    })).toThrow(/Coordenadas GeoJSON/);
+  });
+
+  it("rejects single-vertex LineStrings and unclosed Polygon rings", () => {
+    expect(() => validateFeatureCollection({
+      type: "FeatureCollection",
+      features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[-6.3, 40.2]] } }]
+    })).toThrow(/Coordenadas GeoJSON/);
+    expect(() => validateFeatureCollection({
+      type: "FeatureCollection",
+      features: [{
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "Polygon",
+          coordinates: [[[-6.3, 40.2], [-6.29, 40.2], [-6.29, 40.21], [-6.3, 40.21]]]
+        }
+      }]
+    })).toThrow(/Anillo de polígono sin cerrar/);
+  });
+
+  it("rejects excessively nested GeometryCollections to prevent stack overflow", () => {
+    let nested: Record<string, unknown> = { type: "Point", coordinates: [-6.3, 40.2] };
+    for (let i = 0; i < 40; i++) {
+      nested = { type: "GeometryCollection", geometries: [nested] };
+    }
+    expect(() => validateFeatureCollection({
+      type: "FeatureCollection",
+      features: [{ type: "Feature", properties: {}, geometry: nested }]
+    })).toThrow(/demasiado anidada/);
+  });
 });

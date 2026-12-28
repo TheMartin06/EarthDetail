@@ -47,7 +47,11 @@ export class LocalJobRunner {
         current = transitionJob(current, "failed", Date.now(), undefined,
           error instanceof Error ? error.message : "Unknown processing error.");
       }
-      await this.persist(current);
+      try {
+        await this.persist(current);
+      } catch {
+        // Keep terminal failure/cancellation observable even if local storage is full or unavailable.
+      }
       return current;
     } finally {
       this.active.delete(queuedJob.id);

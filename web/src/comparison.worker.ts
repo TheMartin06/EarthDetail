@@ -1,11 +1,12 @@
 import { compareFeatureCollections, type ComparisonOptions, type FeatureComparison } from "./feature-comparison";
 
 interface CompareRequest {
-  id: string;
+  id: number | string;
   source: GeoJSON.FeatureCollection;
   target: GeoJSON.FeatureCollection;
   options?: ComparisonOptions;
 }
+
 self.addEventListener("message", (event: MessageEvent<CompareRequest>) => {
   const { id, source, target, options } = event.data;
   try {
@@ -13,7 +14,8 @@ self.addEventListener("message", (event: MessageEvent<CompareRequest>) => {
     self.postMessage({ id, ok: true, result });
   } catch (error) {
     self.postMessage({
-      id, ok: false,
+      id,
+      ok: false,
       error: error instanceof Error ? error.message : "No se pudieron comparar las capas."
     });
   }

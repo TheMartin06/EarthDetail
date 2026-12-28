@@ -1,6 +1,6 @@
-# EarthDetail Web prototype
+# EarthDetail Web
 
-Browser-first, local-first web application prototype.
+Browser-first, local-first web application for EarthDetail (see [docs/PRODUCT_VISION.md](../docs/PRODUCT_VISION.md)).
 
 ## Requirements
 
@@ -11,22 +11,21 @@ Browser-first, local-first web application prototype.
 
 ```bash
 cd web
-npm install
+npm ci
 npm run dev
 ```
 
 Open the local URL printed by Vite. No EarthDetail desktop installation or processing server is required.
 
-## Current prototype scope
+## Current implemented scope
 
-- Interactive Leaflet map centered on the Azabal pilot area.
-- Clearly labelled synthetic example feature (not authoritative mapping data).
-- GeoJSON FeatureCollection import with WGS84 coordinate validation.
-- Independent visibility toggle for the example/imported layer.
-- Local project persistence using IndexedDB.
-- Browser capability indicator for WebGPU availability.
-
-The basemap uses OpenStreetMap's public tile service and requires an internet connection. Imported GeoJSON and saved project data remain in the browser's local IndexedDB storage. This is an early prototype, not yet an offline-capable PWA.
+- Interactive Leaflet canvas map centered on the Azabal pilot area (`EPSG:4326`), with read-only OpenStreetMap basemap tiles.
+- Clearly labelled synthetic example feature (replaced dynamically when importing local data).
+- Off-thread GeoJSON `FeatureCollection` import and strict RFC 7946 / WGS84 validation in a Web Worker (100 MiB initial cap).
+- Off-thread chunked geometry analysis (geodesic length/perimeter, spherical area minus holes, vertex counts) via `LocalJobRunner` with cancellation and IndexedDB job persistence.
+- Off-thread two-layer spatial comparison (polygons, lines and points) with map discrepancy overlay and GeoJSON discrepancy export preserving `_earthdetail` provenance.
+- Local project persistence in IndexedDB (`earthdetail-local`) with shared connection management.
+- Runtime hardware diagnostics for Web Workers, WebAssembly, IndexedDB and WebGPU adapter availability (CPU/Workers are currently active; WASM and WebGPU kernels are planned in subsequent phases).
 
 ## Checks
 
