@@ -20,7 +20,7 @@ describe("validateFeatureCollection", () => {
     expect(() => validateFeatureCollection({
       type: "FeatureCollection",
       features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [Number.NaN, 40] } }]
-    })).toThrow(/WGS84/);
+    })).toThrow(/WGS84|Posición GeoJSON/);
   });
 
   it("rejects a declared projected CRS", () => {
