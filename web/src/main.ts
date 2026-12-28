@@ -15,6 +15,10 @@ geojsonWorker.addEventListener("message", (event: MessageEvent<{ id: number; ok:
   if (event.data.ok && event.data.data) pending.resolve(event.data.data);
   else pending.reject(new Error(event.data.error ?? "No se pudo importar el GeoJSON."));
 });
+geojsonWorker.addEventListener("error", () => {
+  for (const pending of pendingImports.values()) pending.reject(new Error("El trabajador de importación ha fallado."));
+  pendingImports.clear();
+});
 function importGeoJSON(file: File): Promise<GeoJSON.FeatureCollection> {
   if (file.size > MAX_GEOJSON_BYTES) return Promise.reject(new Error("El archivo supera el límite inicial de 100 MiB."));
   const id = ++importSequence;
