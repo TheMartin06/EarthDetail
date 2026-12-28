@@ -1,0 +1,148 @@
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import "./style.css";
+import { validateFeatureCollection } from "./geojson";
+import { loadProject, saveProject, type StoredProject } from "./project-store";
+
+const PROJECT_ID = "azabal-pilot";
+const sample: GeoJSON.FeatureCollection = {
+  type: "FeatureCollection",
+  name: "Azabal — ejemplo sintético",
+  features: [{
+    type: "Feature",
+    id: "synthetic-1",
+    properties: { class: "building", synthetic: true, label: "Edificio de ejemplo" },
+    geometry: {
+      type: "Polygon",
+      coordinates: [[
+        [-6.3001, 40.2974], [-6.3000, 40.2974], [-6.3000, 40.2975],
+        [-6.3001, 40.2975], [-6.3001, 40.2974]
+      ]]
+    }
+  }]
+};
+
+document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="EarthDetail inicio"><span class="brand-mark">E</span><span>EarthDetail</span><small>WEB / LOCAL</small></a>
+      <div class="top-status"><span class="status-dot"></span> Procesamiento en este navegador</div>
+      <button id="save-button" class="button button-primary">Guardar proyecto</button>
+    </header>
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="eyebrow">ESPACIO DE TRABAJO</div>
+        <h1>Azabal</h1>
+        <p class="muted">Zona piloto · Extremadura</p>
+        <section class="panel-section">
+          <div class="section-heading"><h2>Capas</h2><span class="count" id="feature-count">1</span></div>
+          <label class="layer-row"><input id="layer-toggle" type="checkbox" checked /><span class="layer-swatch"></span><span><b>Ejemplo de edificios</b><small>GeoJSON · sintético</small></span></label>
+        </section>
+        <section class="panel-section">
+          <div class="section-heading"><h2>Datos</h2></div>
+          <button id="import-button" class="button button-secondary full">Importar GeoJSON</button>
+          <input id="file-input" type="file" accept=".json,.geojson,application/geo+json,application/json" hidden />
+          <p class="hint">Los archivos se validan en el navegador. No se envían a ningún servidor.</p>
+        </section>
+        <section class="panel-section">
+          <div class="section-heading"><h2>Procesamiento</h2><span class="pill">LOCAL</span></div>
+          <div class="capability"><span>CPU / JavaScript</span><b class="available">Disponible</b></div>
+          <div class="capability"><span>WebAssembly</span><b class="available">Disponible</b></div>
+          <div class="capability"><span>WebGPU</span><b id="gpu-status">Comprobando…</b></div>
+          <div class="capability"><span>Almacenamiento</span><b class="available">IndexedDB</b></div>
+        </section>
+        <div class="sidebar-footer">Prototipo inicial · Sin conexión a OSM todavía</div>
+      </aside>
+      <main class="map-area">
+        <div class="map-toolbar"><div><b>Visor geográfico</b><span> · EPSG:4326</span></div><div class="map-actions"><span class="source-tag">OpenStreetMap</span></div></div>
+        <div id="map" role="application" aria-label="Mapa de Azabal"></div>
+        <div class="map-legend"><span class="legend-square"></span> Entidad de demostración <span class="legend-note">Los datos son sintéticos, no cartografía real.</span></div>
+      </main>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+`;
+
+const map = L.map("map", { zoomControl: true }).setView([40.29745, -6.30005], 17);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+
+let currentData = sample;
+let geoLayer = L.geoJSON(sample, { style: { color: "#55d6a0", weight: 2, fillColor: "#55d6a0", fillOpacity: 0.25 } }).addTo(map);
+const toast = document.querySelector<HTMLDivElement>("#toast")!;
+const count = document.querySelector<HTMLSpanElement>("#feature-count")!;
+
+function notify(message: string): void {
+  toast.textContent = message;
+  toast.classList.add("visible");
+  window.setTimeout(() => toast.classList.remove("visible"), 2800);
+}
+
+function renderLayer(): void {
+  geoLayer.remove();
+  geoLayer = L.geoJSON(currentData, {
+    style: { color: "#55d6a0", weight: 2, fillColor: "#55d6a0", fillOpacity: 0.25 },
+    pointToLayer: (_feature, latlng) => L.circleMarker(latlng, {
+      radius: 6, color: "#55d6a0", fillColor: "#55d6a0", fillOpacity: 0.8
+    }),
+    onEachFeature: (feature, layer) => {
+      const label = String(feature.properties?.label ?? feature.properties?.class ?? "Entidad");
+      layer.bindPopup(`<strong>${escapeHtml(label)}</strong>`);
+    }
+  });
+  if (document.querySelector<HTMLInputElement>("#layer-toggle")!.checked) geoLayer.addTo(map);
+  count.textContent = String(currentData.features.length);
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
+}
+
+document.querySelector<HTMLInputElement>("#layer-toggle")!.addEventListener("change", renderLayer);
+document.querySelector<HTMLButtonElement>("#import-button")!.addEventListener("click", () => {
+  document.querySelector<HTMLInputElement>("#file-input")!.click();
+});
+
+document.querySelector<HTMLInputElement>("#file-input")!.addEventListener("change", async event => {
+  const file = (event.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+  try {
+    const parsed: unknown = JSON.parse(await file.text());
+    currentData = validateFeatureCollection(parsed);
+    renderLayer();
+    const bounds = geoLayer.getBounds();
+    if (bounds.isValid()) map.fitBounds(bounds.pad(0.15));
+    notify(`Cargadas ${currentData.features.length} entidades desde ${file.name}.`);
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "No se pudo importar el archivo.");
+  }
+});
+
+document.querySelector<HTMLButtonElement>("#save-button")!.addEventListener("click", async () => {
+  const project: StoredProject = {
+    id: PROJECT_ID,
+    name: "Azabal",
+    updatedAt: Date.now(),
+    geojson: currentData
+  };
+  try {
+    await saveProject(project);
+    notify("Proyecto guardado en el almacenamiento local del navegador.");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "No se pudo guardar el proyecto.");
+  }
+});
+
+void loadProject(PROJECT_ID).then(project => {
+  if (project) {
+    currentData = validateFeatureCollection(project.geojson);
+    renderLayer();
+    notify("Proyecto local de Azabal recuperado.");
+  }
+}).catch(() => notify("El almacenamiento local no está disponible en este contexto."));
+
+const gpuStatus = document.querySelector<HTMLSpanElement>("#gpu-status")!;
+gpuStatus.textContent = "gpu" in navigator ? "Disponible" : "No disponible";
+gpuStatus.className = "gpu" in navigator ? "available" : "unavailable";
