@@ -33,7 +33,6 @@ function importGeoJSON(file: File): Promise<GeoJSON.FeatureCollection> {
 }
 const sample: GeoJSON.FeatureCollection = {
   type: "FeatureCollection",
-  name: "Azabal — ejemplo sintético",
   features: [{
     type: "Feature",
     id: "synthetic-1",
@@ -159,7 +158,7 @@ async function refreshJobs(): Promise<void> {
 
 async function analyzeCurrentLayer(): Promise<void> {
   const snapshot = currentData;
-  const job = createJob(`geometry-${Date.now()}`, "geometry-analysis", { featureCount: snapshot.features.length });
+  const job = createJob<{ featureCount: number }, { featureCount: number; geometryTypes: Record<string, number> }>(`geometry-${Date.now()}`, "geometry-analysis", { featureCount: snapshot.features.length });
   await saveJob(job);
   await refreshJobs();
   const result = await jobRunner.run<{ featureCount: number }, { featureCount: number; geometryTypes: Record<string, number> }>(job, async (_input, context) => {
@@ -245,7 +244,8 @@ document.querySelector<HTMLInputElement>("#file-input")!.addEventListener("chang
 document.querySelector<HTMLButtonElement>("#save-button")!.addEventListener("click", async () => {
   const project: StoredProject = {
     id: PROJECT_ID,
-      updatedAt: Date.now(),
+    name: "Azabal",
+    updatedAt: Date.now(),
     geojson: currentData
   };
   try {
