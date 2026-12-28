@@ -255,18 +255,21 @@ async function runComparison(): Promise<void> {
     });
     comparisonOverlay?.remove();
     comparisonOverlay = L.layerGroup();
-    const sourceOnly = L.geoJSON({
+    const sourceOnlyData: GeoJSON.FeatureCollection = {
       type: "FeatureCollection",
       features: result.sourceOnly.map(index => sourceData.features[index])
-    }, { style: { color: "#f08a72", weight: 2, fillColor: "#f08a72", fillOpacity: 0.3 } });
-    const targetOnly = L.geoJSON({
+    };
+    const targetOnlyData: GeoJSON.FeatureCollection = {
       type: "FeatureCollection",
       features: result.targetOnly.map(index => targetData.features[index])
-    }, { style: { color: "#70a9ff", weight: 2, fillColor: "#70a9ff", fillOpacity: 0.3 } });
-    const matched = L.geoJSON({
+    };
+    const matchedData: GeoJSON.FeatureCollection = {
       type: "FeatureCollection",
       features: result.matches.map(match => sourceData.features[match.sourceIndex])
-    }, { style: { color: "#55d6a0", weight: 2, fillColor: "#55d6a0", fillOpacity: 0.12 } });
+    };
+    const sourceOnly = L.geoJSON(sourceOnlyData, { style: { color: "#f08a72", weight: 2, fillColor: "#f08a72", fillOpacity: 0.3 } });
+    const targetOnly = L.geoJSON(targetOnlyData, { style: { color: "#70a9ff", weight: 2, fillColor: "#70a9ff", fillOpacity: 0.3 } });
+    const matched = L.geoJSON(matchedData, { style: { color: "#55d6a0", weight: 2, fillColor: "#55d6a0", fillOpacity: 0.12 } });
     comparisonOverlay.addLayer(sourceOnly);
     comparisonOverlay.addLayer(targetOnly);
     comparisonOverlay.addLayer(matched);
