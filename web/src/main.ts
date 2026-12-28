@@ -162,7 +162,7 @@ async function analyzeCurrentLayer(): Promise<void> {
   const job = createJob(`geometry-${Date.now()}`, "geometry-analysis", { featureCount: snapshot.features.length });
   await saveJob(job);
   await refreshJobs();
-  const result = await jobRunner.run(job, async (_input, context) => {
+  const result = await jobRunner.run<{ featureCount: number }, { featureCount: number; geometryTypes: Record<string, number> }>(job, async (_input, context) => {
     const worker = new Worker(new URL("./geometry.worker.ts", import.meta.url), { type: "module" });
     const workerResult = await new Promise<{ featureCount: number; geometryTypes: Record<string, number> }>((resolve, reject) => {
       let settled = false;
@@ -245,8 +245,7 @@ document.querySelector<HTMLInputElement>("#file-input")!.addEventListener("chang
 document.querySelector<HTMLButtonElement>("#save-button")!.addEventListener("click", async () => {
   const project: StoredProject = {
     id: PROJECT_ID,
-    name: "Azabal",
-    updatedAt: Date.now(),
+      updatedAt: Date.now(),
     geojson: currentData
   };
   try {
