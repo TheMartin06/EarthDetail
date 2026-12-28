@@ -19,7 +19,8 @@ async function analyze(message: AnalyzeRequest): Promise<void> {
   const { id, data } = message;
   const features = data.features;
   const chunkSize = Math.max(50, Math.min(message.chunkSize ?? 500, 5000));
-  const counts: Record<string, number> = {};\n  const metrics: GeometryMetrics = { lengthMeters: 0, areaSquareMeters: 0, vertexCount: 0 };
+  const counts: Record<string, number> = {};
+  const metrics: GeometryMetrics = { lengthMeters: 0, areaSquareMeters: 0, vertexCount: 0 };
   try {
     for (let start = 0; start < features.length; start += chunkSize) {
       if (cancelled.has(id)) {
@@ -30,7 +31,11 @@ async function analyze(message: AnalyzeRequest): Promise<void> {
       for (let index = start; index < end; index++) {
         const geometry = features[index].geometry;
         const type = geometry?.type ?? "Null";
-        counts[type] = (counts[type] ?? 0) + 1;\n        const measured = measureGeometry(geometry);\n        metrics.lengthMeters += measured.lengthMeters;\n        metrics.areaSquareMeters += measured.areaSquareMeters;\n        metrics.vertexCount += measured.vertexCount;
+        counts[type] = (counts[type] ?? 0) + 1;
+        const measured = measureGeometry(geometry);
+        metrics.lengthMeters += measured.lengthMeters;
+        metrics.areaSquareMeters += measured.areaSquareMeters;
+        metrics.vertexCount += measured.vertexCount;
       }
       self.postMessage({
         type: "progress",
