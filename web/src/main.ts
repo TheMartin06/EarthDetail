@@ -5,6 +5,7 @@ import { loadProject, saveProject, type StoredProject } from "./project-store";
 import { createJob, type ProcessingJob } from "./job-model";
 import { LocalJobRunner } from "./job-runner";
 import { listJobs, recoverInterruptedJobs, saveJob } from "./job-store";
+import type { FeatureComparison } from "./feature-comparison";
 
 const PROJECT_ID = "azabal-pilot";
 const jobRunner = new LocalJobRunner();
@@ -67,8 +68,13 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
           <div class="section-heading"><h2>Datos</h2></div>
           <button id="import-button" class="button button-secondary full">Importar GeoJSON</button>
           <input id="file-input" type="file" accept=".json,.geojson,application/geo+json,application/json" hidden />
-          <p class="hint">Los archivos se validan en un Web Worker para mantener el mapa receptivo. Límite inicial: 100 MiB.</p>
+          <p class="hint">Primera capa: GeoJSON principal. Segunda capa: datos para comparar. Límite por archivo: 100 MiB.</p>
           <button id="analyze-button" class="button button-secondary full">Analizar geometrías</button>
+          <label class="hint" for="compare-file-input">Segunda capa para comparar</label>
+          <input id="compare-file-input" type="file" accept=".json,.geojson,application/geo+json,application/json" />
+          <button id="compare-button" class="button button-secondary full" disabled>Comparar capas</button>
+          <div id="comparison-summary" class="comparison-summary hint">Carga una segunda capa para activar la comparación.</div>
+          <button id="clear-comparison-button" class="button button-secondary full" disabled>Limpiar comparación</button>
         </section>
         <section class="panel-section">
           <div class="section-heading"><h2>Trabajos locales</h2><span class="count" id="job-count">0</span></div>
@@ -100,6 +106,9 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
 }).addTo(map);
 
 let currentData = sample;
+let comparisonData: GeoJSON.FeatureCollection | null = null;
+let comparisonOverlay: L.LayerGroup | null = null;
+let comparisonSequence = 0;
 let geoLayer = L.geoJSON(sample, { style: { color: "#55d6a0", weight: 2, fillColor: "#55d6a0", fillOpacity: 0.25 } }).addTo(map);
 const toast = document.querySelector<HTMLDivElement>("#toast")!;
 const count = document.querySelector<HTMLSpanElement>("#feature-count")!;
@@ -217,12 +226,94 @@ async function analyzeCurrentLayer(): Promise<void> {
   } else if (result.status === "failed") notify(result.error ?? "El análisis ha fallado.");
   else if (result.status === "cancelled") notify("Análisis cancelado.");
 }
+async function runComparison(): Promise<void> {
+  if (!comparisonData) {
+    notify("Primero carga una segunda capa GeoJSON.");
+    return;
+  }
+  const id = ++comparisonSequence;
+  const worker = new Worker(new URL("./comparison.worker.ts", import.meta.url), { type: "module" });
+  const button = document.querySelector<HTMLButtonElement>("#compare-button")!;
+  button.disabled = true;
+  button.textContent = "Comparando…";
+  try {
+    const result = await new Promise<FeatureComparison>((resolve, reject) => {
+      const cleanup = () => worker.terminate();
+      worker.addEventListener("message", (event: MessageEvent) => {
+        if (event.data.id !== id) return;
+        cleanup();
+        if (event.data.ok) resolve(event.data.result as FeatureComparison);
+        else reject(new Error(event.data.error ?? "Falló la comparación espacial."));
+      });
+      worker.addEventListener("error", event => {
+        cleanup();
+        reject(new Error(event.message || "Falló el trabajador de comparación."));
+      });
+      worker.postMessage({ id, source: currentData, target: comparisonData });
+    });
+    comparisonOverlay?.remove();
+    comparisonOverlay = L.layerGroup();
+    const sourceOnly = L.geoJSON({
+      type: "FeatureCollection",
+      features: result.sourceOnly.map(index => currentData.features[index])
+    }, { style: { color: "#f08a72", weight: 2, fillColor: "#f08a72", fillOpacity: 0.3 } });
+    const targetOnly = L.geoJSON({
+      type: "FeatureCollection",
+      features: result.targetOnly.map(index => comparisonData!.features[index])
+    }, { style: { color: "#70a9ff", weight: 2, fillColor: "#70a9ff", fillOpacity: 0.3 } });
+    const matched = L.geoJSON({
+      type: "FeatureCollection",
+      features: result.matches.map(match => currentData.features[match.sourceIndex])
+    }, { style: { color: "#55d6a0", weight: 2, fillColor: "#55d6a0", fillOpacity: 0.12 } });
+    comparisonOverlay.addLayer(sourceOnly);
+    comparisonOverlay.addLayer(targetOnly);
+    comparisonOverlay.addLayer(matched);
+    comparisonOverlay.addTo(map);
+    const summary = document.querySelector<HTMLDivElement>("#comparison-summary")!;
+    summary.textContent = `Coincidencias: ${result.matches.length} · Solo capa principal: ${result.sourceOnly.length} · Solo segunda capa: ${result.targetOnly.length} · Ambiguas: ${result.ambiguousSource.length}`;
+    document.querySelector<HTMLButtonElement>("#clear-comparison-button")!.disabled = false;
+    notify("Comparación terminada. Las discrepancias están resaltadas en el mapa.");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "No se pudo comparar las capas.");
+  } finally {
+    button.disabled = !comparisonData;
+    button.textContent = "Comparar capas";
+  }
+}
+
+function clearComparison(): void {
+  comparisonOverlay?.remove();
+  comparisonOverlay = null;
+  document.querySelector<HTMLDivElement>("#comparison-summary")!.textContent = "Comparación eliminada.";
+  document.querySelector<HTMLButtonElement>("#clear-comparison-button")!.disabled = true;
+}
+
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 
 document.querySelector<HTMLInputElement>("#layer-toggle")!.addEventListener("change", renderLayer);
 document.querySelector<HTMLButtonElement>("#analyze-button")!.addEventListener("click", () => { void analyzeCurrentLayer().catch(error => notify(error instanceof Error ? error.message : "No se pudo iniciar el análisis.")); });
+document.querySelector<HTMLInputElement>("#compare-file-input")!.addEventListener("change", async event => {
+  const file = (event.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+  try {
+    notify("Validando segunda capa…");
+    comparisonData = await importGeoJSON(file);
+    document.querySelector<HTMLButtonElement>("#compare-button")!.disabled = false;
+    document.querySelector<HTMLDivElement>("#comparison-summary")!.textContent = `Segunda capa cargada: ${comparisonData.features.length} entidades.`;
+    notify(`Segunda capa cargada: ${comparisonData.features.length} entidades.`);
+  } catch (error) {
+    comparisonData = null;
+    document.querySelector<HTMLButtonElement>("#compare-button")!.disabled = true;
+    notify(error instanceof Error ? error.message : "No se pudo importar la segunda capa.");
+  } finally {
+    (event.target as HTMLInputElement).value = "";
+  }
+});
+document.querySelector<HTMLButtonElement>("#compare-button")!.addEventListener("click", () => { void runComparison(); });
+document.querySelector<HTMLButtonElement>("#clear-comparison-button")!.addEventListener("click", clearComparison);
+
 document.querySelector<HTMLButtonElement>("#import-button")!.addEventListener("click", () => {
   document.querySelector<HTMLInputElement>("#file-input")!.click();
 });
