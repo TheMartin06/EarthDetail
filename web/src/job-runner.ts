@@ -24,7 +24,7 @@ export class LocalJobRunner {
     this.active.set(queuedJob.id, controller);
     let current = transitionJob(queuedJob, "running");
     try {
-      await saveJob(current);
+      await this.persist(current);
       if (controller.signal.aborted) throw new DOMException("Job cancelled.", "AbortError");
       const result = await executor(current.input, {
         signal: controller.signal,
