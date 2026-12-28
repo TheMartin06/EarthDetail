@@ -23,7 +23,9 @@ export interface FeatureComparison {
 }
 
 interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
-interface Summary { bounds: Bounds; centroid: [number, number]; area: number }\ninterface MeterBounds { minX: number; minY: number; maxX: number; maxY: number }\ninterface IndexedSummary { index: number; summary: Summary; bounds: MeterBounds }
+interface Summary { bounds: Bounds; centroid: [number, number]; area: number }
+interface MeterBounds { minX: number; minY: number; maxX: number; maxY: number }
+interface IndexedSummary { index: number; summary: Summary; bounds: MeterBounds }
 
 const EARTH_RADIUS = 6_371_008.8;
 const radians = (value: number) => value * Math.PI / 180;
@@ -68,23 +70,36 @@ function localXY(position: [number, number], referenceLatitude: number): [number
   ];
 }
 
-function boundsOverlap(a: Bounds, b: Bounds): number {
-  const referenceLatitude = (a.minY + a.maxY + b.minY + b.maxY) / 4;
-  const [ax1, ay1] = localXY([a.minX, a.minY], referenceLatitude);
-  const [ax2, ay2] = localXY([a.maxX, a.maxY], referenceLatitude);
-  const [bx1, by1] = localXY([b.minX, b.minY], referenceLatitude);
-  const [bx2, by2] = localXY([b.maxX, b.maxY], referenceLatitude);
-  const intersection = Math.max(0, Math.min(ax2, bx2) - Math.max(ax1, bx1)) *
-    Math.max(0, Math.min(ay2, by2) - Math.max(ay1, by1));
-  const areaA = Math.max(0, ax2 - ax1) * Math.max(0, ay2 - ay1);
-  const areaB = Math.max(0, bx2 - bx1) * Math.max(0, by2 - by1);
+function toMeterBounds(bounds: Bounds, referenceLatitude: number): MeterBounds {
+  const [minX, minY] = localXY([bounds.minX, bounds.minY], referenceLatitude);
+  const [maxX, maxY] = localXY([bounds.maxX, bounds.maxY], referenceLatitude);
+  return { minX, minY, maxX, maxY };
+}
+
+function boundsOverlap(a: MeterBounds, b: MeterBounds): number {
+  const intersection = Math.max(0, Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX)) *
+    Math.max(0, Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY));
+  const areaA = Math.max(0, a.maxX - a.minX) * Math.max(0, a.maxY - a.minY);
+  const areaB = Math.max(0, b.maxX - b.minX) * Math.max(0, b.maxY - b.minY);
   const union = areaA + areaB - intersection;
   return union > 0 ? intersection / union : 0;
 }
 
-function centroidDistance(a: [number, number], b: [number, number]): number {
-  return Math.hypot(...(localXY(a, (a[1] + b[1]) / 2).map((value, i) =>
-    value - localXY(b, (a[1] + b[1]) / 2)[i]) as [number, number]));
+function centroidDistance(a: [number, number], b: [number, number], referenceLatitude: number): number {
+  const left = localXY(a, referenceLatitude);
+  const right = localXY(b, referenceLatitude);
+  return Math.hypot(left[0] - right[0], left[1] - right[1]);
+}
+
+function lowerBoundByMinX(items: IndexedSummary[], value: number): number {
+  let low = 0;
+  let high = items.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (items[middle].bounds.minX < value) low = middle + 1;
+    else high = middle;
+  }
+  return low;
 }
 
 export function compareFeatureCollections(
@@ -95,30 +110,56 @@ export function compareFeatureCollections(
   const minOverlap = options.minimumBoundsOverlap ?? 0.35;
   const maxDistance = options.maximumCentroidDistanceMeters ?? 12;
   const minAreaRatio = options.minimumAreaRatio ?? 0.35;
-  if (minOverlap < 0 || minOverlap > 1 || maxDistance < 0 || minAreaRatio < 0 || minAreaRatio > 1) {
+  if (!Number.isFinite(minOverlap) || minOverlap < 0 || minOverlap > 1 ||
+      !Number.isFinite(maxDistance) || maxDistance < 0 ||
+      !Number.isFinite(minAreaRatio) || minAreaRatio < 0 || minAreaRatio > 1) {
     throw new Error("Los umbrales de comparación no son válidos.");
   }
 
-  const a = source.features.map(summarize);
-  const b = target.features.map(summarize);
+  const sourceSummaries = source.features.map(summarize);
+  const targetSummaries = target.features.map(summarize);
   const candidates: Array<FeatureMatch & { score: number }> = [];
+  const allLatitudes = [...sourceSummaries, ...targetSummaries]
+    .filter((item): item is Summary => item !== null)
+    .flatMap(item => [item.bounds.minY, item.bounds.maxY]);
+  const referenceLatitude = allLatitudes.length
+    ? allLatitudes.reduce((sum, latitude) => sum + latitude, 0) / allLatitudes.length
+    : 0;
 
-  a.forEach((left, sourceIndex) => {
+  const indexedTargets: IndexedSummary[] = targetSummaries.flatMap((summary, index) => summary
+    ? [{ index, summary, bounds: toMeterBounds(summary.bounds, referenceLatitude) }]
+    : []).sort((left, right) => left.bounds.minX - right.bounds.minX);
+  const sourceBounds = sourceSummaries.map(summary =>
+    summary ? toMeterBounds(summary.bounds, referenceLatitude) : null
+  );
+  const targetBounds = new Map(indexedTargets.map(item => [item.index, item.bounds]));
+
+  sourceSummaries.forEach((left, sourceIndex) => {
     if (!left) return;
-    b.forEach((right, targetIndex) => {
-      if (!right) return;
-      const overlap = boundsOverlap(left.bounds, right.bounds);
-      const distance = centroidDistance(left.centroid, right.centroid);
+    const leftBounds = sourceBounds[sourceIndex]!;
+    const start = lowerBoundByMinX(indexedTargets, leftBounds.minX - maxDistance);
+    for (let cursor = start; cursor < indexedTargets.length; cursor++) {
+      const indexed = indexedTargets[cursor];
+      if (indexed.bounds.minX > leftBounds.maxX + maxDistance) break;
+      const right = indexed.summary;
+      if (indexed.bounds.maxX < leftBounds.minX - maxDistance ||
+          indexed.bounds.minY > leftBounds.maxY + maxDistance ||
+          indexed.bounds.maxY < leftBounds.minY - maxDistance) continue;
+
+      const overlap = boundsOverlap(leftBounds, indexed.bounds);
+      const distance = centroidDistance(left.centroid, right.centroid, referenceLatitude);
       const ratio = Math.min(left.area, right.area) / Math.max(left.area, right.area, 1);
       const plausible = overlap >= minOverlap || (distance <= maxDistance && ratio >= minAreaRatio);
-      if (!plausible) return;
-      const score = overlap * 0.65 + Math.max(0, 1 - distance / Math.max(maxDistance, 1)) * 0.25 + ratio * 0.1;
+      if (!plausible) continue;
+      const score = overlap * 0.65 +
+        Math.max(0, 1 - distance / Math.max(maxDistance, 1)) * 0.25 + ratio * 0.1;
       candidates.push({
-        sourceIndex, targetIndex, boundsOverlap: overlap, centroidDistanceMeters: distance,
-        areaRatio: ratio, confidence: overlap >= 0.75 && distance <= maxDistance / 2 && ratio >= 0.75 ? "high" : "review",
+        sourceIndex, targetIndex: indexed.index, boundsOverlap: overlap,
+        centroidDistanceMeters: distance, areaRatio: ratio,
+        confidence: overlap >= 0.75 && distance <= maxDistance / 2 && ratio >= 0.75 ? "high" : "review",
         score
       });
-    });
+    }
   });
 
   candidates.sort((x, y) => y.score - x.score);
@@ -126,11 +167,17 @@ export function compareFeatureCollections(
   const usedTarget = new Set<number>();
   const matches: FeatureMatch[] = [];
   const ambiguous = new Set<number>();
+  const candidatesBySource = new Map<number, Array<FeatureMatch & { score: number }>>();
+  for (const candidate of candidates) {
+    const group = candidatesBySource.get(candidate.sourceIndex) ?? [];
+    group.push(candidate);
+    candidatesBySource.set(candidate.sourceIndex, group);
+  }
   for (const candidate of candidates) {
     if (usedSource.has(candidate.sourceIndex) || usedTarget.has(candidate.targetIndex)) continue;
-    const competing = candidates.some(other => other.sourceIndex === candidate.sourceIndex &&
-      other.targetIndex !== candidate.targetIndex && candidate.score - other.score < 0.08);
-    if (competing) ambiguous.add(candidate.sourceIndex);
+    const alternatives = candidatesBySource.get(candidate.sourceIndex) ?? [];
+    if (alternatives.some(other => other.targetIndex !== candidate.targetIndex &&
+        Math.abs(candidate.score - other.score) < 0.08)) ambiguous.add(candidate.sourceIndex);
     usedSource.add(candidate.sourceIndex);
     usedTarget.add(candidate.targetIndex);
     const { score: _score, ...match } = candidate;
