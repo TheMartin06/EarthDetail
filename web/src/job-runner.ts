@@ -9,6 +9,8 @@ export type JobExecutor<TInput, TResult> = (
 export class LocalJobRunner {
   private active = new Map<string, AbortController>();
 
+  constructor(private readonly persist: (job: ProcessingJob) => Promise<void> = saveJob) {}
+
   isRunning(jobId: string): boolean {
     return this.active.has(jobId);
   }
@@ -31,12 +33,12 @@ export class LocalJobRunner {
         reportProgress: async (progress, stage) => {
           if (controller.signal.aborted) throw new DOMException("Job cancelled.", "AbortError");
           current = updateJobProgress(current, progress, stage);
-          await saveJob(current);
+          await this.persist(current);
         }
       });
       if (controller.signal.aborted) throw new DOMException("Job cancelled.", "AbortError");
       current = transitionJob(current, "completed", Date.now(), result);
-      await saveJob(current);
+      await this.persist(current);
       return current;
     } catch (error) {
       if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
@@ -45,7 +47,7 @@ export class LocalJobRunner {
         current = transitionJob(current, "failed", Date.now(), undefined,
           error instanceof Error ? error.message : "Unknown processing error.");
       }
-      await saveJob(current);
+      await this.persist(current);
       return current;
     } finally {
       this.active.delete(queuedJob.id);
