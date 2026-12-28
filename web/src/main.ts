@@ -103,7 +103,9 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
 let currentData = sample;
 let geoLayer = L.geoJSON(sample, { style: { color: "#55d6a0", weight: 2, fillColor: "#55d6a0", fillOpacity: 0.25 } }).addTo(map);
 const toast = document.querySelector<HTMLDivElement>("#toast")!;
-const count = document.querySelector<HTMLSpanElement>("#feature-count")!;\nconst jobList = document.querySelector<HTMLDivElement>("#job-list")!;\nconst jobCount = document.querySelector<HTMLSpanElement>("#job-count")!;
+const count = document.querySelector<HTMLSpanElement>("#feature-count")!;
+const jobList = document.querySelector<HTMLDivElement>("#job-list")!;
+const jobCount = document.querySelector<HTMLSpanElement>("#job-count")!;
 
 function notify(message: string): void {
   toast.textContent = message;
@@ -156,25 +158,55 @@ async function refreshJobs(): Promise<void> {
 }
 
 async function analyzeCurrentLayer(): Promise<void> {
-  const job = createJob(`geometry-${Date.now()}`, "geometry-analysis", { featureCount: currentData.features.length });
+  const snapshot = currentData;
+  const job = createJob(`geometry-${Date.now()}`, "geometry-analysis", { featureCount: snapshot.features.length });
   await saveJob(job);
   await refreshJobs();
   const result = await jobRunner.run(job, async (_input, context) => {
-    const counts: Record<string, number> = {};
-    const features = currentData.features;
-    const chunkSize = 500;
-    for (let start = 0; start < features.length; start += chunkSize) {
-      if (context.signal.aborted) throw new DOMException("Cancelled", "AbortError");
-      const end = Math.min(start + chunkSize, features.length);
-      for (let index = start; index < end; index++) {
-        const type = features[index].geometry?.type ?? "Null";
-        counts[type] = (counts[type] ?? 0) + 1;
-      }
-      await context.reportProgress(Math.round(end / Math.max(features.length, 1) * 100), `Analizando entidades ${end}/${features.length}`);
-      await refreshJobs();
-      await new Promise<void>(resolve => window.setTimeout(resolve, 0));
-    }
-    return { featureCount: features.length, geometryTypes: counts };
+    const worker = new Worker(new URL("./geometry.worker.ts", import.meta.url), { type: "module" });
+    const workerResult = await new Promise<{ featureCount: number; geometryTypes: Record<string, number> }>((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        if (settled) return;
+        settled = true;
+        context.signal.removeEventListener("abort", onAbort);
+        worker.terminate();
+      };
+      const onAbort = () => {
+        worker.postMessage({ type: "cancel", id: job.id });
+        cleanup();
+        reject(new DOMException("Cancelled", "AbortError"));
+      };
+      context.signal.addEventListener("abort", onAbort, { once: true });
+      worker.addEventListener("message", async (event: MessageEvent) => {
+        const message = event.data;
+        if (message.id !== job.id || settled) return;
+        if (message.type === "progress") {
+          try {
+            await context.reportProgress(message.progress, message.stage);
+            await refreshJobs();
+          } catch (error) {
+            cleanup();
+            reject(error);
+          }
+        } else if (message.type === "completed") {
+          cleanup();
+          resolve(message.result);
+        } else if (message.type === "cancelled") {
+          cleanup();
+          reject(new DOMException("Cancelled", "AbortError"));
+        } else if (message.type === "failed") {
+          cleanup();
+          reject(new Error(message.error ?? "Falló el análisis geométrico."));
+        }
+      });
+      worker.addEventListener("error", event => {
+        cleanup();
+        reject(new Error(event.message || "Falló el trabajador GIS."));
+      });
+      worker.postMessage({ type: "start", id: job.id, data: snapshot, chunkSize: 500 });
+    });
+    return workerResult;
   });
   await refreshJobs();
   if (result.status === "completed" && result.result) {
@@ -183,11 +215,12 @@ async function analyzeCurrentLayer(): Promise<void> {
   } else if (result.status === "failed") notify(result.error ?? "El análisis ha fallado.");
   else if (result.status === "cancelled") notify("Análisis cancelado.");
 }
-\nfunction escapeHtml(value: string): string {
+function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 
-document.querySelector<HTMLInputElement>("#layer-toggle")!.addEventListener("change", renderLayer);\ndocument.querySelector<HTMLButtonElement>("#analyze-button")!.addEventListener("click", () => { void analyzeCurrentLayer().catch(error => notify(error instanceof Error ? error.message : "No se pudo iniciar el análisis.")); });
+document.querySelector<HTMLInputElement>("#layer-toggle")!.addEventListener("change", renderLayer);
+document.querySelector<HTMLButtonElement>("#analyze-button")!.addEventListener("click", () => { void analyzeCurrentLayer().catch(error => notify(error instanceof Error ? error.message : "No se pudo iniciar el análisis.")); });
 document.querySelector<HTMLButtonElement>("#import-button")!.addEventListener("click", () => {
   document.querySelector<HTMLInputElement>("#file-input")!.click();
 });
@@ -224,7 +257,10 @@ document.querySelector<HTMLButtonElement>("#save-button")!.addEventListener("cli
   }
 });
 
-void recoverInterruptedJobs().then(renderJobs).catch(() => undefined);\nvoid refreshJobs().catch(() => undefined);\n\nvoid loadProject(PROJECT_ID).then(project => {
+void recoverInterruptedJobs().then(renderJobs).catch(() => undefined);
+void refreshJobs().catch(() => undefined);
+
+void loadProject(PROJECT_ID).then(project => {
   if (project) {
     currentData = project.geojson;
     renderLayer();
