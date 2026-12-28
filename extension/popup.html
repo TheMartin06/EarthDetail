@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EarthDetail Bridge</title>
+    <style>
+      body {
+        margin: 0;
+        width: 320px;
+        padding: 14px;
+        background: #0d1117;
+        color: #e6edf3;
+        font: 13px/1.45 system-ui, -apple-system, sans-serif;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 14px;
+        color: #58a6ff;
+      }
+      .badge {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 999px;
+        font-size: 11px;
+        background: #1f2937;
+        color: #9be9a8;
+        margin-bottom: 10px;
+      }
+      .card {
+        background: #161b22;
+        border: 1px solid #30363d;
+        border-radius: 8px;
+        padding: 10px;
+        margin-bottom: 10px;
+      }
+      .muted {
+        color: #8b949e;
+        font-size: 12px;
+      }
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      a, button {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        text-align: center;
+        padding: 7px 10px;
+        border-radius: 6px;
+        border: 1px solid #30363d;
+        background: #21262d;
+        color: #e6edf3;
+        text-decoration: none;
+        cursor: pointer;
+        font: inherit;
+      }
+      a:hover, button:hover {
+        background: #30363d;
+      }
+      .danger {
+        color: #f85149;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>EarthDetail — Puente OSM / Rapid</h1>
+    <div class="badge">Solo lectura · Revisión humana obligatoria</div>
+    <div id="batch-status" class="card">
+      <div class="muted">Cargando estado local…</div>
+    </div>
+    <div class="actions">
+      <a href="https://www.openstreetmap.org/edit" target="_blank" rel="noopener noreferrer">Abrir OpenStreetMap (iD)</a>
+      <a href="https://rapideditor.org/edit" target="_blank" rel="noopener noreferrer">Abrir Rapid Editor</a>
+      <button id="clear-batch-btn" type="button" class="danger">Limpiar lote almacenado</button>
+    </div>
+    <script type="module" src="dist/popup.js"></script>
+  </body>
+</html>

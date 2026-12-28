@@ -10,6 +10,8 @@ on:
       - architecture/browser-first
     paths:
       - "web/**"
+      - "extension/**"
+      - "fixtures/**"
       - ".github/workflows/browser-web.yml"
 
 permissions:
@@ -21,6 +23,20 @@ jobs:
     defaults:
       run:
         working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

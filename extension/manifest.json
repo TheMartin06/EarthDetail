@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "EarthDetail — Puente OSM y Rapid",
+  "version": "0.1.0",
+  "description": "Transfiere propuestas geográficas revisadas desde EarthDetail hacia paneles de inspección en OpenStreetMap (iD) y Rapid sin ediciones automáticas.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://www.openstreetmap.org/*",
+    "https://rapideditor.org/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "dist/service-worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "EarthDetail — Propuestas aprobadas"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": ["dist/bridge-content-script.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.openstreetmap.org/*",
+        "https://rapideditor.org/*"
+      ],
+      "js": ["dist/editor-content-script.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
