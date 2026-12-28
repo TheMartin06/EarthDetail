@@ -1,10 +1,28 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./style.css";
-import { validateFeatureCollection } from "./geojson";
 import { loadProject, saveProject, type StoredProject } from "./project-store";
 
 const PROJECT_ID = "azabal-pilot";
+const MAX_GEOJSON_BYTES = 100 * 1024 * 1024;
+const geojsonWorker = new Worker(new URL("./geojson.worker.ts", import.meta.url), { type: "module" });
+let importSequence = 0;
+const pendingImports = new Map<number, { resolve: (data: GeoJSON.FeatureCollection) => void; reject: (error: Error) => void }>();
+geojsonWorker.addEventListener("message", (event: MessageEvent<{ id: number; ok: boolean; data?: GeoJSON.FeatureCollection; error?: string }>) => {
+  const pending = pendingImports.get(event.data.id);
+  if (!pending) return;
+  pendingImports.delete(event.data.id);
+  if (event.data.ok && event.data.data) pending.resolve(event.data.data);
+  else pending.reject(new Error(event.data.error ?? "No se pudo importar el GeoJSON."));
+});
+function importGeoJSON(file: File): Promise<GeoJSON.FeatureCollection> {
+  if (file.size > MAX_GEOJSON_BYTES) return Promise.reject(new Error("El archivo supera el límite inicial de 100 MiB."));
+  const id = ++importSequence;
+  return new Promise((resolve, reject) => {
+    pendingImports.set(id, { resolve, reject });
+    geojsonWorker.postMessage({ id, file });
+  });
+}
 const sample: GeoJSON.FeatureCollection = {
   type: "FeatureCollection",
   name: "Azabal — ejemplo sintético",
@@ -26,7 +44,7 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
   <div class="shell">
     <header class="topbar">
       <a class="brand" href="#" aria-label="EarthDetail inicio"><span class="brand-mark">E</span><span>EarthDetail</span><small>WEB / LOCAL</small></a>
-      <div class="top-status"><span class="status-dot"></span> Procesamiento en este navegador</div>
+      <div class="top-status"><span class="status-dot"></span> Procesamiento local · importación en segundo plano</div>
       <button id="save-button" class="button button-primary">Guardar proyecto</button>
     </header>
     <div class="workspace">
@@ -42,7 +60,7 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
           <div class="section-heading"><h2>Datos</h2></div>
           <button id="import-button" class="button button-secondary full">Importar GeoJSON</button>
           <input id="file-input" type="file" accept=".json,.geojson,application/geo+json,application/json" hidden />
-          <p class="hint">Los archivos se validan en el navegador. No se envían a ningún servidor.</p>
+          <p class="hint">Los archivos se validan en un Web Worker para mantener el mapa receptivo. Límite inicial: 100 MiB.</p>
         </section>
         <section class="panel-section">
           <div class="section-heading"><h2>Procesamiento</h2><span class="pill">LOCAL</span></div>
@@ -109,14 +127,16 @@ document.querySelector<HTMLInputElement>("#file-input")!.addEventListener("chang
   const file = (event.target as HTMLInputElement).files?.[0];
   if (!file) return;
   try {
-    const parsed: unknown = JSON.parse(await file.text());
-    currentData = validateFeatureCollection(parsed);
+    notify("Validando GeoJSON en segundo plano…");
+    currentData = await importGeoJSON(file);
     renderLayer();
     const bounds = geoLayer.getBounds();
     if (bounds.isValid()) map.fitBounds(bounds.pad(0.15));
     notify(`Cargadas ${currentData.features.length} entidades desde ${file.name}.`);
   } catch (error) {
     notify(error instanceof Error ? error.message : "No se pudo importar el archivo.");
+  } finally {
+    (event.target as HTMLInputElement).value = "";
   }
 });
 
@@ -137,7 +157,7 @@ document.querySelector<HTMLButtonElement>("#save-button")!.addEventListener("cli
 
 void loadProject(PROJECT_ID).then(project => {
   if (project) {
-    currentData = validateFeatureCollection(project.geojson);
+    currentData = project.geojson;
     renderLayer();
     notify("Proyecto local de Azabal recuperado.");
   }
