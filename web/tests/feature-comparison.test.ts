@@ -34,6 +34,19 @@ describe("compareFeatureCollections", () => {
     expect(result.targetOnly).toEqual([0]);
   });
 
+  it("uses the spatial index to match features among a large dispersed collection", () => {
+    const source = collection(...Array.from({ length: 250 }, (_, index) => square(-7 + index * 0.002, 39.5)));
+    const target = collection(...Array.from({ length: 250 }, (_, index) => square(-7 + index * 0.002 + 0.000002, 39.500002)));
+    const result = compareFeatureCollections(source, target);
+    expect(result.matches).toHaveLength(250);
+    expect(result.sourceOnly).toEqual([]);
+    expect(result.targetOnly).toEqual([]);
+  });
+
+  it("rejects non-finite comparison thresholds", () => {
+    expect(() => compareFeatureCollections(collection(), collection(), { maximumCentroidDistanceMeters: Number.NaN })).toThrow(/umbrales/);
+  });
+
   it("rejects invalid comparison thresholds", () => {
     expect(() => compareFeatureCollections(collection(), collection(), { minimumBoundsOverlap: 2 })).toThrow(/umbrales/);
   });
