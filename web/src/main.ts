@@ -231,6 +231,8 @@ async function runComparison(): Promise<void> {
     notify("Primero carga una segunda capa GeoJSON.");
     return;
   }
+  const sourceData = currentData;
+  const targetData = comparisonData;
   const id = ++comparisonSequence;
   const worker = new Worker(new URL("./comparison.worker.ts", import.meta.url), { type: "module" });
   const button = document.querySelector<HTMLButtonElement>("#compare-button")!;
@@ -249,21 +251,21 @@ async function runComparison(): Promise<void> {
         cleanup();
         reject(new Error(event.message || "Falló el trabajador de comparación."));
       });
-      worker.postMessage({ id, source: currentData, target: comparisonData });
+      worker.postMessage({ id, source: sourceData, target: targetData });
     });
     comparisonOverlay?.remove();
     comparisonOverlay = L.layerGroup();
     const sourceOnly = L.geoJSON({
       type: "FeatureCollection",
-      features: result.sourceOnly.map(index => currentData.features[index])
+      features: result.sourceOnly.map(index => sourceData.features[index])
     }, { style: { color: "#f08a72", weight: 2, fillColor: "#f08a72", fillOpacity: 0.3 } });
     const targetOnly = L.geoJSON({
       type: "FeatureCollection",
-      features: result.targetOnly.map(index => comparisonData!.features[index])
+      features: result.targetOnly.map(index => targetData.features[index])
     }, { style: { color: "#70a9ff", weight: 2, fillColor: "#70a9ff", fillOpacity: 0.3 } });
     const matched = L.geoJSON({
       type: "FeatureCollection",
-      features: result.matches.map(match => currentData.features[match.sourceIndex])
+      features: result.matches.map(match => sourceData.features[match.sourceIndex])
     }, { style: { color: "#55d6a0", weight: 2, fillColor: "#55d6a0", fillOpacity: 0.12 } });
     comparisonOverlay.addLayer(sourceOnly);
     comparisonOverlay.addLayer(targetOnly);
