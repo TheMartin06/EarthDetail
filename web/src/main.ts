@@ -6,6 +6,7 @@ import { createJob, type ProcessingJob } from "./job-model";
 import { LocalJobRunner } from "./job-runner";
 import { listJobs, recoverInterruptedJobs, saveJob } from "./job-store";
 import type { FeatureComparison } from "./feature-comparison";
+import { buildDiscrepancyCollection } from "./comparison-export";
 
 const PROJECT_ID = "azabal-pilot";
 const jobRunner = new LocalJobRunner();
@@ -74,6 +75,7 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
           <input id="compare-file-input" type="file" accept=".json,.geojson,application/geo+json,application/json" />
           <button id="compare-button" class="button button-secondary full" disabled>Comparar capas</button>
           <div id="comparison-summary" class="comparison-summary hint">Carga una segunda capa para activar la comparación.</div>
+          <button id="export-comparison-button" class="button button-secondary full" disabled>Exportar discrepancias GeoJSON</button>
           <button id="clear-comparison-button" class="button button-secondary full" disabled>Limpiar comparación</button>
         </section>
         <section class="panel-section">
@@ -109,6 +111,7 @@ let currentData = sample;
 let comparisonData: GeoJSON.FeatureCollection | null = null;
 let comparisonOverlay: L.LayerGroup | null = null;
 let comparisonSequence = 0;
+let latestComparison: FeatureComparison | null = null;
 let geoLayer = L.geoJSON(sample, { style: { color: "#55d6a0", weight: 2, fillColor: "#55d6a0", fillOpacity: 0.25 } }).addTo(map);
 const toast = document.querySelector<HTMLDivElement>("#toast")!;
 const count = document.querySelector<HTMLSpanElement>("#feature-count")!;
@@ -317,7 +320,7 @@ document.querySelector<HTMLInputElement>("#compare-file-input")!.addEventListene
   }
 });
 document.querySelector<HTMLButtonElement>("#compare-button")!.addEventListener("click", () => { void runComparison(); });
-document.querySelector<HTMLButtonElement>("#clear-comparison-button")!.addEventListener("click", clearComparison);
+document.querySelector<HTMLButtonElement>("#clear-comparison-button")!.addEventListener("click", clearComparison);\ndocument.querySelector<HTMLButtonElement>("#export-comparison-button")!.addEventListener("click", exportComparison);
 
 document.querySelector<HTMLButtonElement>("#import-button")!.addEventListener("click", () => {
   document.querySelector<HTMLInputElement>("#file-input")!.click();
