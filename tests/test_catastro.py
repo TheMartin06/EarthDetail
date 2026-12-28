@@ -58,3 +58,10 @@ def test_dtd_and_entity_declarations_are_rejected(monkeypatch):
     monkeypatch.setattr(catastro.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(payload))
     with pytest.raises(RuntimeError, match="DTD/entity"):
         catastro.inspect_catastro_wfs("buildings")
+
+
+def test_utf16_dtd_declarations_are_rejected(monkeypatch):
+    payload = '<!DOCTYPE x [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><Capabilities/>'.encode("utf-16")
+    monkeypatch.setattr(catastro.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(payload))
+    with pytest.raises(RuntimeError, match="UTF-8"):
+        catastro.inspect_catastro_wfs("buildings")

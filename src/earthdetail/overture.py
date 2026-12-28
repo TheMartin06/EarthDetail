@@ -118,7 +118,7 @@ def download_overture(
     if target.exists():
         raise FileExistsError(f"Refusing to overwrite existing source data: {target}")
 
-    manifest_path = target.with_name(target.name.removesuffix(".parquet") + ".manifest.json")
+    manifest_path = target.with_name(target.stem + ".manifest.json")
     if manifest_path.exists():
         raise FileExistsError(f"Refusing to overwrite existing provenance manifest: {manifest_path}")
 

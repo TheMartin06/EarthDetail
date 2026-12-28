@@ -66,3 +66,24 @@ def test_inventory_cli_refuses_report_overwrite(tmp_path, monkeypatch):
     else:
         raise AssertionError("existing report should not be overwritten")
     assert output.read_text(encoding="utf-8") == "keep"
+
+
+def test_inventory_cli_writes_valid_json_report_to_new_output(tmp_path, monkeypatch, capsys):
+    registry = tmp_path / "zones.json"
+    registry.write_text(json.dumps({"schema_version": 1, "zones": [
+        {"zone_id": "azabal", "name": "Azabal", "bounds": [-6.31, 40.29, -6.29, 40.31],
+         "status": "planned", "notes": "", "updated_at": ""}
+    ]}), encoding="utf-8")
+    data = tmp_path / "data"
+    data.mkdir()
+    output = tmp_path / "reports" / "inventory.json"
+    monkeypatch.setattr("sys.argv", [
+        "earthdetail", "inventory", "--registry", str(registry), "--zone", "azabal",
+        "--data-dir", str(data), "--output", str(output),
+    ])
+    assert main() == 0
+    capsys.readouterr()
+    raw = output.read_text(encoding="utf-8")
+    assert not raw.endswith("\\n")
+    parsed = json.loads(raw)
+    assert parsed["zone_id"] == "azabal"

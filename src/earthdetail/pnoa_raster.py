@@ -22,7 +22,7 @@ class COGPreview:
     band_count: int
     source_width: int
     source_height: int
-    bounds_method: str = "rasterio transform_bounds to EPSG:4326"
+    bounds_method: str = "rasterio WarpedVRT reprojection to EPSG:4326"
 
 
 def render_cog_preview(
@@ -30,10 +30,11 @@ def render_cog_preview(
     *,
     max_dimension: int = 1600,
 ) -> COGPreview:
-    """Read a decimated local raster and render a PNG preview without altering it.
+    """Read a decimated, WGS84-warped local raster preview without altering the source.
 
     The output is a display preview, not an analytical derivative or a replacement
-    for the original COG. Raster bounds are transformed to WGS84 for map placement.
+    for the original COG. Projected rasters (e.g. ETRS89 UTM) are warped into a
+    north-up EPSG:4326 grid so pixels stay aligned with WGS84 vector layers.
     """
     path = Path(source)
     if path.suffix.lower() not in {".tif", ".tiff"}:
@@ -48,7 +49,10 @@ def render_cog_preview(
     try:
         import numpy as np
         import rasterio
+        from rasterio.crs import CRS
         from rasterio.enums import Resampling
+        from rasterio.transform import from_bounds
+        from rasterio.vrt import WarpedVRT
         from rasterio.warp import transform_bounds
         from PIL import Image
     except ImportError as exc:
@@ -63,7 +67,8 @@ def render_cog_preview(
                 raise ValueError("Raster has no declared CRS; refusing to guess its map position.")
             if dataset.count < 1 or dataset.width < 1 or dataset.height < 1:
                 raise ValueError("Raster has no readable bands or dimensions.")
-            bounds = transform_bounds(dataset.crs, "EPSG:4326", *dataset.bounds, densify_pts=21)
+            wgs84 = CRS.from_epsg(4326)
+            bounds = transform_bounds(dataset.crs, wgs84, *dataset.bounds, densify_pts=21)
             west, south, east, north = (float(value) for value in bounds)
             if not all(math.isfinite(value) for value in bounds):
                 raise ValueError("Raster bounds cannot be transformed to finite WGS84 coordinates.")
@@ -77,23 +82,46 @@ def render_cog_preview(
                 raise ValueError("Preview exceeds the 4.2 megapixel safety limit.")
 
             indexes = [1] if dataset.count == 1 else [1, 2, 3][:dataset.count]
-            data = dataset.read(
-                indexes=indexes,
-                out_shape=(len(indexes), out_height, out_width),
-                masked=True,
-                resampling=Resampling.bilinear,
-            )
+            source_is_uint8 = all(dataset.dtypes[idx - 1] == "uint8" for idx in indexes)
             source_width, source_height = dataset.width, dataset.height
             crs_text = dataset.crs.to_string()
             band_count = dataset.count
+
+            if dataset.crs == wgs84:
+                data = dataset.read(
+                    indexes=indexes,
+                    out_shape=(len(indexes), out_height, out_width),
+                    masked=True,
+                    resampling=Resampling.bilinear,
+                )
+            else:
+                target_transform = from_bounds(west, south, east, north, out_width, out_height)
+                with WarpedVRT(
+                    dataset,
+                    crs=wgs84,
+                    transform=target_transform,
+                    width=out_width,
+                    height=out_height,
+                    resampling=Resampling.bilinear,
+                ) as warped:
+                    data = warped.read(indexes=indexes, masked=True)
     except ValueError:
         raise
     except Exception as exc:
         raise RuntimeError(f"Could not read local GeoTIFF/COG: {exc}") from exc
 
     rgb = []
+    valid_mask = np.ones((out_height, out_width), dtype=bool)
     for band in data:
-        values = np.ma.asarray(band, dtype=np.float32)
+        masked_band = np.ma.asarray(band)
+        band_mask = np.ma.getmaskarray(masked_band)
+        valid_mask &= ~band_mask
+        if source_is_uint8:
+            filled = masked_band.filled(0)
+            rgb.append(np.clip(filled, 0, 255).astype(np.uint8))
+            continue
+
+        values = np.ma.asarray(masked_band, dtype=np.float32)
         valid = values.compressed()
         valid = valid[np.isfinite(valid)]
         if valid.size == 0:
@@ -111,13 +139,15 @@ def render_cog_preview(
         rgb.append(scaled)
 
     if len(rgb) == 1:
-        pixels = np.stack((rgb[0], rgb[0], rgb[0]), axis=-1)
+        channels = (rgb[0], rgb[0], rgb[0])
     else:
         while len(rgb) < 3:
             rgb.append(rgb[-1])
-        pixels = np.stack(rgb[:3], axis=-1)
+        channels = (rgb[0], rgb[1], rgb[2])
 
-    image = Image.fromarray(pixels, mode="RGB")
+    alpha = np.where(valid_mask, 255, 0).astype(np.uint8)
+    pixels = np.stack((*channels, alpha), axis=-1)
+    image = Image.fromarray(pixels, mode="RGBA")
     buffer = io.BytesIO()
     image.save(buffer, format="PNG", optimize=True)
     return COGPreview(

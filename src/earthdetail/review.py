@@ -60,8 +60,12 @@ class Candidate:
         if not isinstance(self.source_metadata, dict):
             raise ValueError("source_metadata must be a JSON object")
         _json_value(self.source_metadata)
-        if not self.geometry.get("type") or "coordinates" not in self.geometry:
-            raise ValueError("geometry must contain type and coordinates")
+        geom_type = self.geometry.get("type")
+        if not geom_type or (
+            geom_type == "GeometryCollection"
+            and not isinstance(self.geometry.get("geometries"), list)
+        ) or (geom_type != "GeometryCollection" and "coordinates" not in self.geometry):
+            raise ValueError("geometry must contain type and coordinates (or geometries for GeometryCollection)")
 
 
 class ReviewQueue:
@@ -116,7 +120,11 @@ class ReviewQueue:
                 raise ValueError(f"Feature {index} must have object geometry and properties")
             _json_value(geometry)
             _json_value(properties)
-            if not geometry.get("type") or "coordinates" not in geometry:
+            geom_type = geometry.get("type")
+            if not geom_type or (
+                geom_type == "GeometryCollection"
+                and not isinstance(geometry.get("geometries"), list)
+            ) or (geom_type != "GeometryCollection" and "coordinates" not in geometry):
                 raise ValueError(f"Feature {index} has an incomplete geometry")
             stable_payload = json.dumps(
                 [zone_id, source, geometry, properties], sort_keys=True,

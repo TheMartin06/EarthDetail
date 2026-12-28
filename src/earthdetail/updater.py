@@ -134,7 +134,7 @@ def download_and_stage(release: dict[str, Any], timeout: int = 60) -> Path:
             raise UpdateError("Esta versión ya está preparada; no se sobrescribirá.") from exc
         os.unlink(temporary)
 
-        state = {"version": version, "executable": str(destination.resolve())}
+        state = {"version": version, "executable": str(destination.resolve()), "sha256": expected_hash}
         state_path = _state_path()
         state_path.parent.mkdir(parents=True, exist_ok=True)
         state_fd, state_temporary = tempfile.mkstemp(
@@ -149,7 +149,7 @@ def download_and_stage(release: dict[str, Any], timeout: int = 60) -> Path:
         finally:
             try:
                 os.unlink(state_temporary)
-            except FileNotFoundError:
+            except OSError:
                 pass
         return destination
     except UpdateError:
@@ -164,25 +164,56 @@ def download_and_stage(release: dict[str, Any], timeout: int = 60) -> Path:
             pass
 
 
-def staged_executable() -> Path | None:
-    """Return the active staged executable only if it remains inside our managed update folder."""
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _staged_descriptor() -> tuple[Path, str] | None:
+    """Return (executable_path, version) only when staged EXE is managed and verified."""
     try:
         state = json.loads(_state_path().read_text(encoding="utf-8"))
+        if not isinstance(state, dict):
+            return None
+        version = str(state.get("version") or "")
+        if _version_key(version) is None:
+            return None
         candidate = Path(state["executable"]).resolve(strict=True)
         managed = (_state_dir() / "updates").resolve()
         if candidate.parent != managed or not candidate.is_file() or candidate.suffix.lower() != ".exe":
             return None
-        return candidate
+        recorded_hash = state.get("sha256")
+        if recorded_hash is not None:
+            if not isinstance(recorded_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", recorded_hash.lower()):
+                return None
+            if _sha256_file(candidate) != recorded_hash.lower():
+                return None
+        return candidate, version
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def staged_executable() -> Path | None:
+    """Return the active staged executable only if it remains inside our managed update folder."""
+    descriptor = _staged_descriptor()
+    return descriptor[0] if descriptor is not None else None
 
 
 def maybe_handoff() -> bool:
     """When an older shortcut is launched, start the staged executable and let this process exit."""
     if os.name != "nt" or not getattr(sys, "frozen", False) or os.environ.get(HANDOFF_ENV) == "1":
         return False
-    candidate = staged_executable()
-    if candidate is None:
+    descriptor = _staged_descriptor()
+    if descriptor is None:
+        return False
+    candidate, staged_version = descriptor
+    staged_key = _version_key(staged_version)
+    local_key = _version_key(current_version())
+    # Never downgrade a newer manually-launched executable to an older staged update.
+    if staged_key is None or (local_key is not None and staged_key <= local_key):
         return False
     running = Path(sys.executable).resolve()
     if candidate == running:

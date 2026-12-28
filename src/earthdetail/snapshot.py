@@ -65,6 +65,7 @@ def save_osm_snapshot(
         coverage="WGS84 bbox west,south,east,north: " + ",".join(str(v) for v in bounds),
         sha256=sha256_file(source),
         processing=("Fetched read-only from Overpass API", "Stored raw response unchanged as JSON"),
+        zone_id=zone_id,
     )
     write_manifest(manifest, manifest_path)
     return source, manifest_path

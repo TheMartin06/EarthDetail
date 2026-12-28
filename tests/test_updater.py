@@ -126,3 +126,39 @@ def test_download_and_stage_does_not_overwrite_concurrent_executable(
     assert destination.read_bytes() == b"concurrent file"
     assert not list(destination.parent.glob("*.part"))
     assert not (tmp_path / "EarthDetail" / "update-state.json").exists()
+
+
+def test_staged_executable_rejects_tampered_binary_hash(monkeypatch, tmp_path):
+    payload = b"MZ" + b"original binary"
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(
+        updater.urllib.request, "urlopen", lambda *_args, **_kwargs: FakeResponse(payload)
+    )
+    staged = download_and_stage(valid_release(payload))
+    assert updater.staged_executable() == staged.resolve()
+    staged.write_bytes(b"MZ" + b"tampered binary")
+    assert updater.staged_executable() is None
+
+
+def test_maybe_handoff_refuses_to_downgrade_newer_executable(monkeypatch, tmp_path):
+    payload = b"MZ" + b"older staged binary"
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(
+        updater.urllib.request, "urlopen", lambda *_args, **_kwargs: FakeResponse(payload)
+    )
+    staged = download_and_stage(valid_release(payload))
+    launched = []
+    monkeypatch.setattr(updater, "Path", type(tmp_path))
+    monkeypatch.setattr(updater.os, "name", "nt")
+    monkeypatch.setattr(updater.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(updater.subprocess, "Popen", lambda *args, **kwargs: launched.append(args))
+
+    # Running 0.3.0 must NOT hand off to staged 0.2.0
+    monkeypatch.setattr(updater, "current_version", lambda: "0.3.0")
+    assert updater.maybe_handoff() is False
+    assert launched == []
+
+    # Running 0.1.0 SHOULD hand off to verified staged 0.2.0
+    monkeypatch.setattr(updater, "current_version", lambda: "0.1.0")
+    assert updater.maybe_handoff() is True
+    assert launched == [([str(staged.resolve())],)]

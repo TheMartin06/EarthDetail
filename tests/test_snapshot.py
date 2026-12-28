@@ -29,6 +29,7 @@ def test_save_osm_snapshot_writes_raw_data_and_verifiable_manifest(tmp_path):
     assert manifest.provider == "OpenStreetMap contributors"
     assert manifest.licence == "ODbL 1.0"
     assert manifest.source_crs == "EPSG:4326"
+    assert manifest.zone_id == "azabal-core"
     assert verify_source(manifest, source)
 
 

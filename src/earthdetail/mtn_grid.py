@@ -164,10 +164,12 @@ def discover_mtn25_sheets(
 
     payload = {"type": "FeatureCollection", "features": matched}
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name("." + target.name + ".tmp")
+    rendered = json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    created_target = False
     try:
-        temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        temporary.replace(target)
+        with target.open("x", encoding="utf-8", newline="\n") as handle:
+            created_target = True
+            handle.write(rendered)
         digest = sha256_file(target)
         manifest = DatasetManifest(
             dataset_id=f"cnig-mtn25-grid-{date.today().isoformat()}",
@@ -193,8 +195,7 @@ def discover_mtn25_sheets(
         )
         write_manifest(manifest, manifest_path)
     except Exception:
-        temporary.unlink(missing_ok=True)
-        target.unlink(missing_ok=True)
-        manifest_path.unlink(missing_ok=True)
+        if created_target:
+            target.unlink(missing_ok=True)
         raise
     return MTN25Discovery(source_path, target, manifest_path, tuple(sheet_records), digest)

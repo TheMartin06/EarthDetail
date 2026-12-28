@@ -1,6 +1,6 @@
-import numpy as np
 import pytest
 
+np = pytest.importorskip("numpy")
 rasterio = pytest.importorskip("rasterio")
 from rasterio.transform import from_bounds
 

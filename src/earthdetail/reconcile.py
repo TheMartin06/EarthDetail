@@ -60,12 +60,16 @@ def read_identifier_features(
     if len(raw_features) > limit:
         raise ValueError(f"Feature count {len(raw_features)} exceeds inspection limit {limit}")
 
-    manifest_path = path.with_suffix(path.suffix + ".manifest.json")
     manifest = None
-    if manifest_path.is_file():
-        value = json.loads(manifest_path.read_text(encoding="utf-8"))
-        if isinstance(value, dict):
-            manifest = value
+    for manifest_path in (
+        path.with_name(path.stem + ".manifest.json"),
+        path.with_suffix(path.suffix + ".manifest.json"),
+    ):
+        if manifest_path.is_file():
+            value = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(value, dict):
+                manifest = value
+                break
 
     result = []
     for index, feature in enumerate(raw_features):
@@ -82,7 +86,8 @@ def read_identifier_features(
             continue
         geometry = feature.get("geometry")
         geometry_type = geometry.get("type", "Unknown") if isinstance(geometry, dict) else "No geometry"
-        feature_id = str(feature.get("id", f"feature-{index + 1}"))
+        raw_id = feature.get("id")
+        feature_id = str(raw_id) if raw_id is not None else f"feature-{index + 1}"
         result.append(SourceFeature(
             source_name=source_name,
             source_path=str(path.resolve()),

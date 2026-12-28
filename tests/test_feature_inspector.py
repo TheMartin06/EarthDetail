@@ -57,3 +57,15 @@ def test_does_not_invent_manifest_when_absent(tmp_path):
     source.write_text(json.dumps({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": None}]}), encoding="utf-8")
     result = inspect_geojson_features(source)
     assert result[0].source_manifest is None
+
+
+def test_inspects_standard_stem_manifest_sidecar(tmp_path):
+    source = tmp_path / "parcels.geojson"
+    source.write_text(json.dumps({
+        "type": "FeatureCollection",
+        "features": [{"type": "Feature", "id": "p-1", "properties": {}, "geometry": None}],
+    }), encoding="utf-8")
+    manifest = {"provider": "Catastro", "licence": "CC BY 4.0", "zone_id": "azabal"}
+    source.with_name("parcels.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    result = inspect_geojson_features(source)
+    assert result[0].source_manifest == manifest

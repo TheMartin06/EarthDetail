@@ -117,13 +117,13 @@ def export_overture_geojson(
         raise
     shutil.rmtree(temporary_dir, ignore_errors=True)
 
-    source_digest = sha256_file(source_path)
+    source_digest = source_manifest.sha256.lower()
     target_digest = sha256_file(target)
     manifest = DatasetManifest(
         dataset_id=f"derived-{target.stem}",
         provider="EarthDetail",
         product=f"Derived map layer from {source_path.name}",
-        source_url=None,
+        source_url=source_manifest.source_url,
         licence=source_manifest.licence,
         attribution=source_manifest.attribution,
         acquired_on=source_manifest.acquired_on,
@@ -140,6 +140,7 @@ def export_overture_geojson(
             f"Exported {len(frame)} features without intentional simplification.",
             "This is a derived view; the raw GeoParquet remains unchanged.",
         ),
+        zone_id=source_manifest.zone_id,
     )
     try:
         write_manifest(manifest, manifest_path)

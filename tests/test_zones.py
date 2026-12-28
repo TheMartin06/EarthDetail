@@ -47,3 +47,12 @@ def test_registry_round_trip(tmp_path):
     assert saved["schema_version"] == 1
     assert saved["zones"][0]["status"] == "acquired"
     assert registry.list()[0].zone_id == "azabal"
+
+
+def test_unsafe_zone_id_and_non_finite_bounds_are_rejected():
+    with pytest.raises(ValueError, match="safe identifier"):
+        record("../escape", "Escape")
+    with pytest.raises(ValueError, match="finite numbers"):
+        ZoneRecord("nan-zone", "NaN", (float("nan"), 40.0, -6.0, 41.0))
+    with pytest.raises(ValueError, match="finite numbers"):
+        ZoneRecord("bool-zone", "Bool", (False, 40.0, 1.0, 41.0))

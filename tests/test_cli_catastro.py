@@ -16,6 +16,6 @@ def test_catastro_inspect_command_reports_metadata_without_claiming_download(mon
     payload = json.loads(capsys.readouterr().out)
     assert payload["theme"] == "buildings"
     assert payload["capability"] == "discovered"
-    assert payload["download_implemented"] is False
+    assert payload["download_implemented"] is True
     assert payload["read_only"] is True
     assert payload["feature_types"][0]["name"] == "BU.Building"

@@ -115,6 +115,7 @@ def export_catastro_geojson(
             f"Exported {len(frame)} features without intentional simplification.",
             "Raw GML source remains unchanged; licence and attribution inherited from source manifest.",
         ),
+        zone_id=source_manifest.zone_id,
     )
     try:
         write_manifest(derived_manifest, derived_manifest_path)

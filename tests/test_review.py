@@ -155,3 +155,23 @@ def test_single_feature_rejects_non_json_source_metadata(tmp_path):
     feature = sample()["features"][0]
     with pytest.raises(ValueError, match="finite JSON"):
         queue.import_feature(feature, "azabal-core", "source", {"bad": object()})
+
+
+def test_review_queue_imports_geometry_collection(tmp_path):
+    queue = ReviewQueue(tmp_path / "review-queue.json")
+    payload = {
+        "type": "FeatureCollection",
+        "features": [{
+            "type": "Feature",
+            "id": "gc-1",
+            "properties": {"building": "yes"},
+            "geometry": {
+                "type": "GeometryCollection",
+                "geometries": [
+                    {"type": "Point", "coordinates": [-6.3, 40.29]},
+                ],
+            },
+        }],
+    }
+    assert queue.import_geojson(payload, zone_id="azabal", source="test") == 1
+    assert len(queue.list("proposed")) == 1

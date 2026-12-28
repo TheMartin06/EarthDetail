@@ -52,11 +52,11 @@ def main() -> int:
             checks = run_gis_self_test()
             report = "PASS: " + ", ".join(checks)
             exit_code = 0
-        except BaseException:
-            report = "FAIL\\n" + traceback.format_exc()
+        except Exception:
+            report = "FAIL\n" + traceback.format_exc()
             exit_code = 1
         if report_path:
-            Path(report_path).write_text(report + "\\n", encoding="utf-8")
+            Path(report_path).write_text(report + "\n", encoding="utf-8")
         else:
             print(report)
         return exit_code

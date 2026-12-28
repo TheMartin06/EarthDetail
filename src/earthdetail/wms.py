@@ -1,6 +1,7 @@
 """Read-only WMS capabilities inspection for official PNOA services."""
 from __future__ import annotations
 
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -34,9 +35,9 @@ def inspect_wms(endpoint: str, *, timeout: int = 25) -> WMSCapabilities:
     query = urllib.parse.urlencode({
         "SERVICE": "WMS", "REQUEST": "GetCapabilities", "VERSION": "1.3.0",
     })
-    url = endpoint + ("&" if "?" in endpoint else "?") + query
+    url = endpoint + "?" + query
     request = urllib.request.Request(
-        url, headers={"User-Agent": "EarthDetail/0.1.0 (read-only geospatial QA)",
+        url, headers={"User-Agent": "EarthDetail/0.4 (read-only geospatial QA)",
                       "Accept": "application/xml,text/xml"},
     )
     try:
@@ -49,7 +50,13 @@ def inspect_wms(endpoint: str, *, timeout: int = 25) -> WMSCapabilities:
     if len(payload) > 5 * 1024 * 1024:
         raise RuntimeError("WMS capabilities response exceeded 5 MiB.")
     try:
-        root = ET.fromstring(payload)
+        xml_text = payload.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise RuntimeError("WMS capabilities XML must use UTF-8 encoding.") from exc
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_text, flags=re.IGNORECASE):
+        raise RuntimeError("WMS capabilities contain a prohibited DTD/entity declaration.")
+    try:
+        root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
         raise RuntimeError("WMS returned invalid XML capabilities.") from exc
 

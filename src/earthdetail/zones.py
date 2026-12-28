@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 from dataclasses import asdict, dataclass
@@ -21,8 +22,14 @@ class ZoneRecord:
     updated_at: str = ""
 
     def __post_init__(self) -> None:
-        if not isinstance(self.zone_id, str) or not self.zone_id.strip():
-            raise ValueError("zone_id must be a non-empty string")
+        if (
+            not isinstance(self.zone_id, str)
+            or not self.zone_id.strip()
+            or "/" in self.zone_id
+            or "\\" in self.zone_id
+            or ".." in self.zone_id
+        ):
+            raise ValueError("zone_id must be a non-empty safe identifier without path separators")
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("name must be a non-empty string")
         if self.status not in VALID_STATUSES:
@@ -30,6 +37,11 @@ class ZoneRecord:
         if len(self.bounds) != 4:
             raise ValueError("bounds must contain west, south, east, north")
         west, south, east, north = self.bounds
+        if any(
+            isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+            for value in self.bounds
+        ):
+            raise ValueError("bounds coordinates must be finite numbers")
         if not (-180 <= west <= 180 and -180 <= east <= 180):
             raise ValueError("longitude bounds must be between -180 and 180")
         if not (-90 <= south <= 90 and -90 <= north <= 90):

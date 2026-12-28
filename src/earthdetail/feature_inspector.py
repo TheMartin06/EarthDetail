@@ -37,12 +37,16 @@ def inspect_geojson_features(source: str | Path, *, limit: int = 10000) -> tuple
     if len(raw_features) > limit:
         raise ValueError(f"Feature count {len(raw_features)} exceeds inspection limit {limit}")
 
-    manifest_path = path.with_suffix(path.suffix + ".manifest.json")
     manifest = None
-    if manifest_path.is_file():
-        loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
-        if isinstance(loaded, dict):
-            manifest = loaded
+    for manifest_path in (
+        path.with_name(path.stem + ".manifest.json"),
+        path.with_suffix(path.suffix + ".manifest.json"),
+    ):
+        if manifest_path.is_file():
+            loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                manifest = loaded
+                break
 
     results = []
     for index, feature in enumerate(raw_features):

@@ -1,6 +1,9 @@
 """Read-only inspection of official Spanish Catastro INSPIRE WFS services."""
 from __future__ import annotations
-import urllib.error, urllib.parse, urllib.request
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
@@ -50,11 +53,15 @@ def inspect_catastro_wfs(theme: str, *, timeout: int = 25) -> WFSCapabilities:
         raise RuntimeError(f"Could not reach Catastro WFS: {exc}") from exc
     if len(payload) > MAX_CAPABILITIES_BYTES:
         raise RuntimeError("Catastro WFS capabilities exceeded the 5 MiB safety limit.")
-    # Reject DTD/entity declarations before parsing untrusted remote XML.
-    if b"<!DOCTYPE" in payload.upper() or b"<!ENTITY" in payload.upper():
+    # Decode UTF-8 before scanning so UTF-16/UTF-32 payloads cannot hide DTD declarations.
+    try:
+        xml_text = payload.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise RuntimeError("Catastro WFS capabilities XML must use UTF-8 encoding.") from exc
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_text, flags=re.IGNORECASE):
         raise RuntimeError("Catastro WFS capabilities contain a prohibited DTD/entity declaration.")
     try:
-        root = ET.fromstring(payload)
+        root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
         raise RuntimeError("Catastro WFS returned invalid XML capabilities.") from exc
     if _local_name(root.tag) not in {"WFS_Capabilities", "Capabilities"}:

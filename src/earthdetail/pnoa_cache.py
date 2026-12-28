@@ -55,13 +55,15 @@ def save_wms_image(
     )) + "\n"
 
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary_png = target.with_name("." + target.name + ".tmp")
-    temporary_world = world_path.with_name("." + world_path.name + ".tmp")
+    created_target = False
+    created_world = False
     try:
-        temporary_png.write_bytes(image.image_bytes)
-        temporary_world.write_text(world_text, encoding="ascii")
-        temporary_png.replace(target)
-        temporary_world.replace(world_path)
+        with target.open("xb") as png_handle:
+            created_target = True
+            png_handle.write(image.image_bytes)
+        with world_path.open("x", encoding="ascii", newline="\n") as world_handle:
+            created_world = True
+            world_handle.write(world_text)
         digest = sha256_file(target)
         manifest = DatasetManifest(
             dataset_id=f"wms-{target.stem}-{date.today().isoformat()}",
@@ -87,10 +89,9 @@ def save_wms_image(
         )
         write_manifest(manifest, manifest_path)
     except Exception:
-        temporary_png.unlink(missing_ok=True)
-        temporary_world.unlink(missing_ok=True)
-        target.unlink(missing_ok=True)
-        world_path.unlink(missing_ok=True)
-        manifest_path.unlink(missing_ok=True)
+        if created_target:
+            target.unlink(missing_ok=True)
+        if created_world:
+            world_path.unlink(missing_ok=True)
         raise
     return target, world_path, manifest_path, digest

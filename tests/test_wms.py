@@ -158,3 +158,10 @@ def test_pnoa_layer_descriptions_distinguish_orthophoto_mosaic_and_global_backgr
     assert "Ortofotografía" in pnoa_layer_description("OI.OrthoimageCoverage")
     assert "Huellas" in pnoa_layer_description("OI.MosaicElement")
     assert "contexto general" in pnoa_layer_description("fondo")
+
+
+def test_inspect_wms_rejects_dtd_declarations(monkeypatch):
+    payload = b'<!DOCTYPE x [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><WMS_Capabilities/>'
+    monkeypatch.setattr(wms.urllib.request, "urlopen", lambda *args, **kwargs: io.BytesIO(payload))
+    with pytest.raises(RuntimeError, match="DTD/entity"):
+        wms.inspect_wms("https://example.invalid/wms")

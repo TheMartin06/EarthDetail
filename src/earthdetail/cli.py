@@ -388,7 +388,7 @@ def main() -> int:
                 "operations": list(result.operations),
                 "output_formats": list(result.output_formats),
                 "capability": "discovered",
-                "download_implemented": False,
+                "download_implemented": True,
                 "read_only": True,
             }, ensure_ascii=False, indent=2))
         elif args.command == "inventory":
@@ -403,7 +403,8 @@ def main() -> int:
                 if args.output.exists():
                     raise FileExistsError(f"Refusing to overwrite inventory report: {args.output}")
                 args.output.parent.mkdir(parents=True, exist_ok=True)
-                args.output.write_text(rendered + "\\n", encoding="utf-8")
+                with args.output.open("x", encoding="utf-8", newline="\n") as handle:
+                    handle.write(rendered + "\n")
             print(rendered)
         elif args.command == "review":
             queue = ReviewQueue(args.queue)

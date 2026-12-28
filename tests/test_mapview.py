@@ -1,3 +1,6 @@
+import pytest
+
+pytest.importorskip("PySide6")
 from earthdetail.mapview import _classify, _geojson_features, _osm_features, geojson_overlay_features
 
 
