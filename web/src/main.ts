@@ -72,6 +72,10 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
           <button id="analyze-button" class="button button-secondary full">Analizar geometrías</button>
         </section>
         <section class="panel-section">
+          <div class="section-heading"><h2>Trabajos locales</h2><span class="count" id="job-count">0</span></div>
+          <div id="job-list" class="job-list"><p class="hint">Todavía no hay trabajos.</p></div>
+        </section>
+        <section class="panel-section">
           <div class="section-heading"><h2>Procesamiento</h2><span class="pill">LOCAL</span></div>
           <div class="capability"><span>CPU / JavaScript</span><b class="available">Disponible</b></div>
           <div class="capability"><span>WebAssembly</span><b class="available">Disponible</b></div>
