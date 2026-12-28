@@ -13,7 +13,7 @@ export interface ProcessingJob<TInput = unknown, TResult = unknown> {
   updatedAt: number;
 }
 
-export function createJob<TInput>(id: string, kind: string, input: TInput, now = Date.now()): ProcessingJob<TInput> {
+export function createJob<TInput, TResult = unknown>(id: string, kind: string, input: TInput, now = Date.now()): ProcessingJob<TInput, TResult> {
   if (!id.trim() || !kind.trim()) throw new Error("Job id and kind are required.");
   return { id, kind, status: "queued", progress: 0, stage: "En cola", input, createdAt: now, updatedAt: now };
 }
