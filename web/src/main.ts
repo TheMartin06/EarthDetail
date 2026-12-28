@@ -2,8 +2,12 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./style.css";
 import { loadProject, saveProject, type StoredProject } from "./project-store";
+import { createJob, type ProcessingJob } from "./job-model";
+import { LocalJobRunner } from "./job-runner";
+import { listJobs, recoverInterruptedJobs, saveJob } from "./job-store";
 
 const PROJECT_ID = "azabal-pilot";
+const jobRunner = new LocalJobRunner();
 const MAX_GEOJSON_BYTES = 100 * 1024 * 1024;
 const geojsonWorker = new Worker(new URL("./geojson.worker.ts", import.meta.url), { type: "module" });
 let importSequence = 0;
@@ -65,6 +69,7 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
           <button id="import-button" class="button button-secondary full">Importar GeoJSON</button>
           <input id="file-input" type="file" accept=".json,.geojson,application/geo+json,application/json" hidden />
           <p class="hint">Los archivos se validan en un Web Worker para mantener el mapa receptivo. Límite inicial: 100 MiB.</p>
+          <button id="analyze-button" class="button button-secondary full">Analizar geometrías</button>
         </section>
         <section class="panel-section">
           <div class="section-heading"><h2>Procesamiento</h2><span class="pill">LOCAL</span></div>
@@ -94,7 +99,7 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
 let currentData = sample;
 let geoLayer = L.geoJSON(sample, { style: { color: "#55d6a0", weight: 2, fillColor: "#55d6a0", fillOpacity: 0.25 } }).addTo(map);
 const toast = document.querySelector<HTMLDivElement>("#toast")!;
-const count = document.querySelector<HTMLSpanElement>("#feature-count")!;
+const count = document.querySelector<HTMLSpanElement>("#feature-count")!;\nconst jobList = document.querySelector<HTMLDivElement>("#job-list")!;\nconst jobCount = document.querySelector<HTMLSpanElement>("#job-count")!;
 
 function notify(message: string): void {
   toast.textContent = message;
@@ -118,11 +123,66 @@ function renderLayer(): void {
   count.textContent = String(currentData.features.length);
 }
 
-function escapeHtml(value: string): string {
+
+function renderJobs(jobs: ProcessingJob[]): void {
+  jobs.sort((a, b) => b.updatedAt - a.updatedAt);
+  jobCount.textContent = String(jobs.length);
+  if (!jobs.length) {
+    jobList.innerHTML = '<p class="hint">Todavía no hay trabajos.</p>';
+    return;
+  }
+  jobList.innerHTML = jobs.slice(0, 6).map(job => {
+    const title = job.kind === "geometry-analysis" ? "Análisis de geometrías" : job.kind;
+    const safeTitle = escapeHtml(title);
+    const safeStage = escapeHtml(job.stage);
+    const status = escapeHtml(job.status);
+    const cancel = job.status === "running" ? `<button class="job-cancel" data-job-id="${escapeHtml(job.id)}">Cancelar</button>` : "";
+    return `<div class="job-card"><div class="job-title"><b>${safeTitle}</b><span>${status}</span></div><div class="job-stage">${safeStage}</div><div class="job-progress"><span style="width:${Math.max(0, Math.min(100, job.progress))}%"></span></div><div class="job-meta"><span>${job.progress}%</span>${cancel}</div></div>`;
+  }).join("");
+  jobList.querySelectorAll<HTMLButtonElement>(".job-cancel").forEach(button => {
+    button.addEventListener("click", () => {
+      const id = button.dataset.jobId;
+      if (id) jobRunner.cancel(id);
+    });
+  });
+}
+
+async function refreshJobs(): Promise<void> {
+  renderJobs(await listJobs());
+}
+
+async function analyzeCurrentLayer(): Promise<void> {
+  const job = createJob(`geometry-${Date.now()}`, "geometry-analysis", { featureCount: currentData.features.length });
+  await saveJob(job);
+  await refreshJobs();
+  const result = await jobRunner.run(job, async (_input, context) => {
+    const counts: Record<string, number> = {};
+    const features = currentData.features;
+    const chunkSize = 500;
+    for (let start = 0; start < features.length; start += chunkSize) {
+      if (context.signal.aborted) throw new DOMException("Cancelled", "AbortError");
+      const end = Math.min(start + chunkSize, features.length);
+      for (let index = start; index < end; index++) {
+        const type = features[index].geometry?.type ?? "Null";
+        counts[type] = (counts[type] ?? 0) + 1;
+      }
+      await context.reportProgress(Math.round(end / Math.max(features.length, 1) * 100), `Analizando entidades ${end}/${features.length}`);
+      await new Promise<void>(resolve => window.setTimeout(resolve, 0));
+    }
+    return { featureCount: features.length, geometryTypes: counts };
+  });
+  await refreshJobs();
+  if (result.status === "completed" && result.result) {
+    const summary = Object.entries(result.result.geometryTypes).map(([type, value]) => `${type}: ${value}`).join(", ");
+    notify(`Análisis terminado: ${result.result.featureCount} entidades. ${summary}`);
+  } else if (result.status === "failed") notify(result.error ?? "El análisis ha fallado.");
+  else if (result.status === "cancelled") notify("Análisis cancelado.");
+}
+\nfunction escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 
-document.querySelector<HTMLInputElement>("#layer-toggle")!.addEventListener("change", renderLayer);
+document.querySelector<HTMLInputElement>("#layer-toggle")!.addEventListener("change", renderLayer);\ndocument.querySelector<HTMLButtonElement>("#analyze-button")!.addEventListener("click", () => { void analyzeCurrentLayer().catch(error => notify(error instanceof Error ? error.message : "No se pudo iniciar el análisis.")); });
 document.querySelector<HTMLButtonElement>("#import-button")!.addEventListener("click", () => {
   document.querySelector<HTMLInputElement>("#file-input")!.click();
 });
@@ -159,7 +219,7 @@ document.querySelector<HTMLButtonElement>("#save-button")!.addEventListener("cli
   }
 });
 
-void loadProject(PROJECT_ID).then(project => {
+void recoverInterruptedJobs().then(renderJobs).catch(() => undefined);\nvoid refreshJobs().catch(() => undefined);\n\nvoid loadProject(PROJECT_ID).then(project => {
   if (project) {
     currentData = project.geojson;
     renderLayer();
