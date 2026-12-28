@@ -132,7 +132,6 @@ export function compareFeatureCollections(
   const sourceBounds = sourceSummaries.map(summary =>
     summary ? toMeterBounds(summary.bounds, referenceLatitude) : null
   );
-  const targetBounds = new Map(indexedTargets.map(item => [item.index, item.bounds]));
 
   sourceSummaries.forEach((left, sourceIndex) => {
     if (!left) return;
