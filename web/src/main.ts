@@ -158,12 +158,12 @@ async function refreshJobs(): Promise<void> {
 
 async function analyzeCurrentLayer(): Promise<void> {
   const snapshot = currentData;
-  const job = createJob<{ featureCount: number }, { featureCount: number; geometryTypes: Record<string, number> }>(`geometry-${Date.now()}`, "geometry-analysis", { featureCount: snapshot.features.length });
+  const job = createJob<{ featureCount: number }, { featureCount: number; geometryTypes: Record<string, number>; metrics: { lengthMeters: number; areaSquareMeters: number; vertexCount: number } }>(`geometry-${Date.now()}`, "geometry-analysis", { featureCount: snapshot.features.length });
   await saveJob(job);
   await refreshJobs();
-  const result = await jobRunner.run<{ featureCount: number }, { featureCount: number; geometryTypes: Record<string, number> }>(job, async (_input, context) => {
+  const result = await jobRunner.run<{ featureCount: number }, { featureCount: number; geometryTypes: Record<string, number>; metrics: { lengthMeters: number; areaSquareMeters: number; vertexCount: number } }>(job, async (_input, context) => {
     const worker = new Worker(new URL("./geometry.worker.ts", import.meta.url), { type: "module" });
-    const workerResult = await new Promise<{ featureCount: number; geometryTypes: Record<string, number> }>((resolve, reject) => {
+    const workerResult = await new Promise<{ featureCount: number; geometryTypes: Record<string, number>; metrics: { lengthMeters: number; areaSquareMeters: number; vertexCount: number } }>((resolve, reject) => {
       let settled = false;
       const cleanup = () => {
         if (settled) return;
@@ -210,7 +210,7 @@ async function analyzeCurrentLayer(): Promise<void> {
   await refreshJobs();
   if (result.status === "completed" && result.result) {
     const summary = Object.entries(result.result.geometryTypes).map(([type, value]) => `${type}: ${value}`).join(", ");
-    notify(`Análisis terminado: ${result.result.featureCount} entidades. ${summary}`);
+    const metrics = result.result.metrics;\n    const area = (metrics.areaSquareMeters / 10000).toLocaleString("es-ES", { maximumFractionDigits: 2 });\n    const length = metrics.lengthMeters.toLocaleString("es-ES", { maximumFractionDigits: 1 });\n    notify(`Análisis: ${result.result.featureCount} entidades · ${area} ha · ${length} m lineales · ${metrics.vertexCount} vértices. ${summary}`);
   } else if (result.status === "failed") notify(result.error ?? "El análisis ha fallado.");
   else if (result.status === "cancelled") notify("Análisis cancelado.");
 }
